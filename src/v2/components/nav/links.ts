@@ -31,7 +31,6 @@ export type NavLink = {
 
 export const NAV_LINKS: readonly NavLink[] = [
   { id: "home", label: "Home", href: "/", icon: Mg2Die },
-  { id: "tickets", label: "Tickets", href: "/#tickets", icon: Ticket },
   {
     id: "schedule",
     label: "Schedule",
@@ -66,8 +65,8 @@ export const ACCOUNT_LINK: NavLink = {
 };
 
 // The one-pager's sections, in page order, keyed by their `id`. On "/" the
-// die's top face follows scroll-spy through these; the ones that are also nav
-// links (tickets) share the link's icon and light the link up.
+// die's top face follows scroll-spy through these; any that are also nav
+// links share the link's icon and light the link up.
 export const HOME_SECTIONS: readonly { id: string; icon: NavIcon }[] = [
   { id: "about", icon: Puzzle },
   { id: "speakers", icon: UserRound },
