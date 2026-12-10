@@ -47,7 +47,11 @@ export async function generateMetadata(
   props: PageProps<"/u/[id]">,
 ): Promise<Metadata> {
   await connection();
-  const view = await loadProfileView((await props.params).id);
+  // Signed out always gets the generic title; skip the lookup so a crawler
+  // doesn't wake the database for it.
+  const view = (await currentSession())
+    ? await loadProfileView((await props.params).id)
+    : null;
   return {
     title: view ? `${view.profile.name} — Metagame 2026` : "Metagame 2026",
     // Attendees opted in to being visible to other attendees, not to search.
