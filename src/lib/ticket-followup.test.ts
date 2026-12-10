@@ -180,6 +180,11 @@ describe("addTicketHolderContact", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("lowercases the address", async () => {
+    await addTicketHolderContact({ ...contact, email: " Ada@Example.com " });
+    expect(createContact.mock.calls[0][0].email).toBe("ada@example.com");
+  });
+
   it("reports instead of throwing when Resend fails", async () => {
     createContact.mockResolvedValue({
       data: null,

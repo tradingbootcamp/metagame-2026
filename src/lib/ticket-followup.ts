@@ -82,7 +82,8 @@ async function upsertTicketHolder(
   const { firstName, lastName } = splitName(name);
   const { error } = await retryRateLimited(() =>
     resend.contacts.create({
-      email,
+      // Resend matches contacts case-sensitively.
+      email: email.trim().toLowerCase(),
       firstName,
       lastName,
       properties: { ticket_type: ticketType ?? "" },
