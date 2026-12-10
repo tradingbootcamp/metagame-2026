@@ -69,7 +69,7 @@ export type Schedule = {
   sessions: ScheduleSession[];
 };
 
-const SCHEDULE_TAG = "schedule";
+export const SCHEDULE_TAG = "schedule";
 
 /** Call after any write to sessions, locations, session_hosts or user names. */
 export function invalidateSchedule(): void {
@@ -157,7 +157,7 @@ export const loadSchedule = unstable_cache(
   ],
   {
     tags: [SCHEDULE_TAG],
-    revalidate: process.env.NODE_ENV === "production" ? 600 : 5,
+    revalidate: process.env.NODE_ENV === "production" ? 86400 : 5,
   },
 );
 

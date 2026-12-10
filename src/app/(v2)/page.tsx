@@ -66,10 +66,9 @@ import lighthavenCutout from "../../../public/images/lighthaven_cutout.png";
 import megagameChess from "../../../public/images/megagame-chess.jpg";
 import nightMarketCooks from "../../../public/images/email/night_market_cooks.jpg";
 
-// Re-render hourly so the early-bird gate flips at the deadline and the key
-// dates' "Today" stop advances without a deploy.
-// Ten minutes, so schedule edits reach the homepage soon; /schedule is live.
-export const revalidate = 600;
+// Schedule and board edits already refresh the page through their cache
+// tags; the daily rebuild only recovers a build whose database read failed.
+export const revalidate = 86400;
 
 export const metadata: Metadata = {
   title: "Metagame — Nov 6-8, 2026",
@@ -298,8 +297,7 @@ export default async function Home() {
   // skipped rather than failing the build. The same goes for a database the
   // code is ahead of: a deploy builds before it migrates, so a schema change
   // the schedule reads would otherwise fail the build that ships it. The
-  // page revalidates every ten minutes and fills in once the migration has
-  // run.
+  // page revalidates daily and fills in once the migration has run.
   // The speakers' Megagame picks ride along for their cards' medals; they're
   // decoration, so if that query fails the cards just go without.
   const [raw, levels] = env.DATABASE_URL
