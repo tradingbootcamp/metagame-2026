@@ -85,7 +85,7 @@ const TABLE_NOTES: Record<string, string> = {
   verification:
     "Short-lived email codes and similar one-time secrets, keyed by identifier (the email).",
   apikey:
-    "API keys (Better Auth api-key plugin), minted on /backstage/api-keys. A request carrying one in x-api-key acts as the owning user (reference_id), so the permission gates apply as they do to pages. Only the hash is stored; start shows the first characters for telling keys apart.",
+    "API keys (Better Auth api-key plugin), minted on /backstage/api-keys. A request carrying one in x-api-key acts as the owning user (reference_id), so the permission gates apply as they do to pages. Only the hash is stored; start shows the first characters for telling keys apart. Revoking a key keeps the row: it sets enabled false and revoked_at.",
   roles:
     "Bundles of permissions handed out on /backstage/roles (e.g. Volunteer). Which permissions exist is the catalog in src/lib/permissions.ts, not a table.",
   role_permissions:

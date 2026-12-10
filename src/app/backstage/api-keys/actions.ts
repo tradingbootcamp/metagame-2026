@@ -75,7 +75,7 @@ export async function lookupAccount(
 }
 
 /**
- * Deletes the row; the plugin's own delete only reaches the caller's keys.
+ * Disables the key and stamps revokedAt, keeping the row so it stays listed.
  * As with minting, an admin's key is admin-only.
  */
 export async function revokeKey(id: string): Promise<Result> {
@@ -84,14 +84,18 @@ export async function revokeKey(id: string): Promise<Result> {
     return { error: "Sign in with an account that manages API keys." };
   try {
     const [owner] = await getDb()
-      .select({ role: user.role })
+      .select({ role: user.role, userId: user.id })
       .from(apikey)
       .innerJoin(user, eq(user.id, apikey.referenceId))
       .where(eq(apikey.id, id))
       .limit(1);
     if (owner?.role === "admin" && !viewer.admin)
       return { error: "Only an admin can revoke an admin's key." };
-    await getDb().delete(apikey).where(eq(apikey.id, id));
+    await getDb()
+      .update(apikey)
+      .set({ enabled: false, revokedAt: new Date() })
+      .where(eq(apikey.id, id));
+    if (owner) revalidatePath(`/backstage/users/${owner.userId}`);
   } catch (err) {
     return { error: message(err) };
   }
