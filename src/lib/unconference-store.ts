@@ -1,9 +1,12 @@
 import { and, asc, count, eq, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { getDb, schema } from "@/db";
+import { env } from "@/env";
 import { can } from "./access";
 import { currentSession } from "./auth";
 import type { NoticeDoc } from "./notice-doc";
 import { pacificDayKey } from "./schedule";
+import { SCHEDULE_TAG } from "./schedule-store";
 import {
   clampNotePosition,
   noteEditor,
@@ -24,6 +27,13 @@ const {
   user,
   verification,
 } = schema;
+
+const NOTES_TAG = "unconference-notes";
+
+/** Call after any write to notes or reactions. */
+function invalidateNotes(): void {
+  revalidateTag(NOTES_TAG, { expire: 0 });
+}
 
 // Notes are read by anyone who can see the schedule, so the author's email is
 // never part of the name; a code sign-in can leave the account name blank.
@@ -223,11 +233,35 @@ export async function listNotesIn(
   viewerId: string | null,
 ): Promise<UnconferenceNote[]> {
   if (locationIds.length === 0) return [];
+  if (viewerId === null) return loadPublicNotes([...locationIds].sort());
+  return queryNotesIn(locationIds, viewerId);
+}
+
+async function queryNotesIn(
+  locationIds: readonly string[],
+  viewerId: string | null,
+): Promise<UnconferenceNote[]> {
   const rows = await selectNotes(listedPoster)
     .where(inArray(unconferenceNotes.locationId, [...locationIds]))
     .orderBy(asc(unconferenceNotes.createdAt), asc(unconferenceNotes.id));
   return hydrate(rows.filter(shownPoster), viewerId);
 }
+
+// Signed out, every viewer sees the same board, so it can be cached; the room
+// ids are part of the key. Hosts and session details come from schedule
+// rows, hence the schedule tag too. Keyed like loadSchedule.
+const loadPublicNotes = unstable_cache(
+  (locationIds: string[]) => queryNotesIn(locationIds, null),
+  [
+    "unconference-notes",
+    env.DATABASE_URL ? new URL(env.DATABASE_URL).host : "",
+    process.env.VERCEL_DEPLOYMENT_ID ?? "",
+  ],
+  {
+    tags: [NOTES_TAG, SCHEDULE_TAG],
+    revalidate: process.env.NODE_ENV === "production" ? 86400 : 5,
+  },
+);
 
 /**
  * One note as it stands. A partial edit (just the sticky, just the colour)
@@ -269,6 +303,7 @@ export async function createNote(note: NewNote): Promise<UnconferenceNote> {
       y,
     })
     .returning({ id: unconferenceNotes.id });
+  invalidateNotes();
   const created = row && (await noteById(row.id, note.authorUserId));
   if (!created) throw new Error("That note could not be pinned up.");
   return created;
@@ -296,6 +331,7 @@ export async function createSessionPoster(poster: {
       color: "butter",
     })
     .returning({ id: unconferenceNotes.id });
+  invalidateNotes();
   const created = row && (await noteById(row.id, poster.authorUserId));
   if (!created) throw new Error("That poster could not be pinned up.");
   return created;
@@ -321,6 +357,7 @@ export async function updateNote(
     .where(eq(unconferenceNotes.id, noteId))
     .returning({ id: unconferenceNotes.id });
   if (!updated) throw new Error("That note is no longer on the board.");
+  invalidateNotes();
 }
 
 /**
@@ -343,6 +380,7 @@ export async function updateSessionPoster(
     .where(eq(unconferenceNotes.id, noteId))
     .returning({ id: unconferenceNotes.id });
   if (!updated) throw new Error("That poster is no longer on the board.");
+  invalidateNotes();
 }
 
 /** Position only, clamped: the board's check constraints refuse the rest. */
@@ -357,6 +395,7 @@ export async function moveNote(
     .where(eq(unconferenceNotes.id, noteId))
     .returning({ id: unconferenceNotes.id });
   if (!updated) throw new Error("That note is no longer on the board.");
+  invalidateNotes();
   return { x, y };
 }
 
@@ -366,6 +405,7 @@ export async function deleteNote(noteId: string): Promise<boolean> {
     .delete(unconferenceNotes)
     .where(eq(unconferenceNotes.id, noteId))
     .returning({ id: unconferenceNotes.id });
+  if (gone) invalidateNotes();
   return gone !== undefined;
 }
 
@@ -440,6 +480,7 @@ export async function toggleReaction(
       .values({ noteId, userId, emoji })
       .onConflictDoNothing();
   }
+  invalidateNotes();
   const chips = await reactionsFor([noteId], userId);
   return { added: removed.length === 0, reactions: chips.get(noteId) ?? [] };
 }
