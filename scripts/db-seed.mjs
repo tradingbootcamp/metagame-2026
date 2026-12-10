@@ -35,8 +35,11 @@
 //                              and names in src/v2/data/speaker-accounts.ts
 //                              (placeholder TODO ids skipped), each co-hosting
 //                              one to three published sessions
-// Plus 60 purchases from people with no account at all, and one API key for
-// admin: x-api-key mg_seed_metabot_000000000000000000000000000000000000000000000000000.
+// Plus 60 purchases from people with no account at all, and three API keys:
+//   admin    mg_seed_metabot_000000000000000000000000000000000000000000000000000
+//   host     mg_seed_hostkey_000000000000000000000000000000000000000000000000000
+//   host     mg_seed_revoked_000000000000000000000000000000000000000000000000000
+//            (revoked, so it answers 401)
 //
 // Not seeded: promo codes and tracking links live in Stripe and Airtable,
 // not Postgres; sessions (the auth kind) are minted by signing in.
@@ -1004,24 +1007,40 @@ const spaceOptions = grades.flatMap((g, k) =>
     .map((l) => ({ grade_id: g.id, location_id: l.id })),
 );
 
-// The apiKey plugin stores base64url(sha256(key)); this key is public and
-// only works on a seeded branch.
+// The apiKey plugin stores base64url(sha256(key)); these keys are public and
+// only work on a seeded branch.
 const API_KEY =
   "mg_seed_metabot_000000000000000000000000000000000000000000000000000";
+const HOST_KEY =
+  "mg_seed_hostkey_000000000000000000000000000000000000000000000000000";
+const REVOKED_KEY =
+  "mg_seed_revoked_000000000000000000000000000000000000000000000000000";
+const apiKey = (id, name, plain, owner, extra = {}) => ({
+  id,
+  name,
+  start: plain.slice(0, 6),
+  prefix: "mg_",
+  key: createHash("sha256").update(plain).digest("base64url"),
+  reference_id: owner.id,
+  enabled: true,
+  rate_limit_enabled: false,
+  rate_limit_time_window: 86400000,
+  rate_limit_max: 10,
+  request_count: 0,
+  last_request: null,
+  revoked_at: null,
+  ...extra,
+});
 const apiKeys = [
-  {
-    id: "seed-apikey-metabot",
-    name: "metabot",
-    start: API_KEY.slice(0, 6),
-    prefix: "mg_",
-    key: createHash("sha256").update(API_KEY).digest("base64url"),
-    reference_id: users.admin.id,
-    enabled: true,
-    rate_limit_enabled: false,
-    rate_limit_time_window: 86400000,
-    rate_limit_max: 10,
-    request_count: 0,
-  },
+  apiKey("seed-apikey-metabot", "metabot", API_KEY, users.admin),
+  apiKey("seed-apikey-host", "host sync", HOST_KEY, users.host, {
+    last_request: new Date("2026-11-07T18:30:00Z"),
+  }),
+  apiKey("seed-apikey-revoked", "old flyer sync", REVOKED_KEY, users.host, {
+    enabled: false,
+    last_request: new Date("2026-11-08T09:15:00Z"),
+    revoked_at: new Date("2026-11-20T17:00:00Z"),
+  }),
 ];
 
 const counts = {};
