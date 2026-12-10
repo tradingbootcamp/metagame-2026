@@ -88,6 +88,7 @@ const TOOLS: {
     name: "Check-in",
     blurb: "The desk: find an attendee, hand out a badge, check them in.",
     perm: "checkin.manage",
+    keywords: ["checkin"],
   },
   {
     href: "/backstage/children",
