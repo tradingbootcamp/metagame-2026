@@ -1,16 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { send, createContact, addToSegment, reportError } = vi.hoisted(() => ({
+const { send, createContact, reportError } = vi.hoisted(() => ({
   send: vi.fn(),
   createContact: vi.fn(),
-  addToSegment: vi.fn(),
   reportError: vi.fn(),
 }));
 vi.mock("@/lib/email", async (original) => ({
   ...(await original<typeof import("@/lib/email")>()),
   getResend: () => ({
     emails: { send },
-    contacts: { create: createContact, segments: { add: addToSegment } },
+    contacts: { create: createContact },
   }),
 }));
 vi.mock("@/lib/error-report", () => ({ reportError }));
@@ -166,7 +165,6 @@ describe("addTicketHolderContact", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createContact.mockResolvedValue(ok);
-    addToSegment.mockResolvedValue(ok);
   });
 
   it("creates the contact in the year's segment, with no email", async () => {
@@ -179,22 +177,7 @@ describe("addTicketHolderContact", () => {
         segments: [{ id: "64246e5b-159c-4eb7-906b-fcb489a5dc87" }],
       }),
     );
-    expect(addToSegment).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
-  });
-
-  it("adds an existing contact to the segment", async () => {
-    createContact.mockResolvedValue({
-      data: null,
-      error: { name: "validation_error", message: "Contact already exists" },
-      headers: null,
-    });
-    await addTicketHolderContact(contact);
-    expect(addToSegment).toHaveBeenCalledWith({
-      email: "ada@example.com",
-      segmentId: "64246e5b-159c-4eb7-906b-fcb489a5dc87",
-    });
-    expect(reportError).not.toHaveBeenCalled();
   });
 
   it("reports instead of throwing when Resend fails", async () => {

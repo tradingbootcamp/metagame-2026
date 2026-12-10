@@ -73,8 +73,6 @@ export function renderOneWeekOutEmail(
 
 type Resend = NonNullable<ReturnType<typeof getResend>>;
 
-// Create errors on an address Resend already has (e.g. from General), so an
-// existing contact is added to the segment instead.
 async function upsertTicketHolder(
   resend: Resend,
   { email, name, ticketType, year }: TicketHolderContact,
@@ -82,7 +80,7 @@ async function upsertTicketHolder(
   const segmentId = TICKET_HOLDERS_SEGMENT_IDS[year];
   if (!segmentId) throw new Error(`No ticket-holders segment for ${year}`);
   const { firstName, lastName } = splitName(name);
-  const created = await retryRateLimited(() =>
+  const { error } = await retryRateLimited(() =>
     resend.contacts.create({
       email,
       firstName,
@@ -91,13 +89,7 @@ async function upsertTicketHolder(
       segments: [{ id: segmentId }],
     }),
   );
-  if (!created.error) return;
-  if (!/exist/i.test(created.error.message))
-    throw new Error(`Resend contact failed: ${created.error.message}`);
-  const { error } = await retryRateLimited(() =>
-    resend.contacts.segments.add({ email, segmentId }),
-  );
-  if (error) throw new Error(`Resend segment add failed: ${error.message}`);
+  if (error) throw new Error(`Resend contact failed: ${error.message}`);
 }
 
 /**
