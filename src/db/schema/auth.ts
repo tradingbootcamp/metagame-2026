@@ -106,6 +106,7 @@ export const apikey = pgTable(
     expiresAt: timestamp({ withTimezone: true }),
     permissions: text(),
     metadata: text(),
+    revokedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (t) => [

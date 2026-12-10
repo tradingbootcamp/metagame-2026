@@ -1,8 +1,10 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import AccessPanel, { type AccessView } from "./AccessPanel";
+import ApiKeysPanel from "./ApiKeysPanel";
+import { when } from "../../api-keys/RevokedKeys";
 import {
   PersonLink,
   shortDate,
@@ -85,12 +87,27 @@ export default async function AdminUserProfilePage(
   const { user, profile } = row;
 
   const admin = user.role === "admin";
-  const [tickets, schedule, plans, roles, held] = await Promise.all([
+  const [tickets, schedule, plans, roles, held, keys] = await Promise.all([
     ticketsForUser(user.id, user.email),
     loadSchedule(),
     loadViewerPlans(user.id),
     listRoles(),
     userAccess(user.id, admin),
+    viewer.permissions.has("api_keys.manage")
+      ? db
+          .select({
+            id: schema.apikey.id,
+            name: schema.apikey.name,
+            start: schema.apikey.start,
+            enabled: schema.apikey.enabled,
+            createdAt: schema.apikey.createdAt,
+            lastRequest: schema.apikey.lastRequest,
+            revokedAt: schema.apikey.revokedAt,
+          })
+          .from(schema.apikey)
+          .where(eq(schema.apikey.referenceId, user.id))
+          .orderBy(desc(schema.apikey.createdAt))
+      : null,
   ]);
   const access: AccessView = {
     userId: user.id,
@@ -208,6 +225,22 @@ export default async function AdminUserProfilePage(
       <Section title="Access">
         <AccessPanel access={access} />
       </Section>
+
+      {keys && (
+        <Section title="API keys">
+          <ApiKeysPanel
+            rows={keys.map((k) => ({
+              id: k.id,
+              label: k.name ?? "",
+              start: k.start ?? "",
+              enabled: k.enabled,
+              created: when.format(k.createdAt),
+              lastUsed: k.lastRequest ? when.format(k.lastRequest) : null,
+              revoked: k.revokedAt ? when.format(k.revokedAt) : null,
+            }))}
+          />
+        </Section>
+      )}
 
       <Section title="Tickets">
         {tickets.length === 0 ? (

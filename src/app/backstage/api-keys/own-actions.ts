@@ -17,6 +17,7 @@ export type OwnKey = {
   enabled: boolean;
   createdAt: Date;
   lastRequest: Date | null;
+  revokedAt: Date | null;
 };
 export type CreateResult =
   | { key: string; error?: never }
@@ -38,6 +39,7 @@ export async function listOwnKeys(): Promise<OwnKey[]> {
       enabled: apikey.enabled,
       createdAt: apikey.createdAt,
       lastRequest: apikey.lastRequest,
+      revokedAt: apikey.revokedAt,
     })
     .from(apikey)
     .where(eq(apikey.referenceId, session.user.id))
@@ -67,16 +69,17 @@ export async function createOwnKey(label: string): Promise<CreateResult> {
   }
 }
 
-/** Deletes the row only when it belongs to the viewer. */
+/** Revokes the key, only when it belongs to the viewer. */
 export async function revokeOwnKey(id: string): Promise<Result> {
   const session = await can("api_keys.self");
   if (!session) return { error: REFUSED };
   try {
-    const deleted = await getDb()
-      .delete(apikey)
+    const revoked = await getDb()
+      .update(apikey)
+      .set({ enabled: false, revokedAt: new Date() })
       .where(and(eq(apikey.id, id), eq(apikey.referenceId, session.user.id)))
       .returning({ id: apikey.id });
-    if (deleted.length === 0) return { error: "That key isn't yours." };
+    if (revoked.length === 0) return { error: "That key isn't yours." };
   } catch (err) {
     return { error: message(err) };
   }

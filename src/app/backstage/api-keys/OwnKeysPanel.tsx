@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { createOwnKey, revokeOwnKey } from "./own-actions";
 import { buttonClass, fieldClass, smallButtonClass } from "../ui";
+import RevokedKeys, { isRevoked } from "./RevokedKeys";
 import { MintedKeyDialog } from "@/components/MintedKeyDialog";
 import { cn } from "@/v2/lib/utils";
 
@@ -13,6 +14,7 @@ export type OwnKeyRow = {
   enabled: boolean;
   created: string;
   lastUsed: string | null;
+  revoked: string | null;
 };
 
 /** The viewer's own keys: anyone holding api_keys.self, managers included. */
@@ -23,6 +25,7 @@ export default function OwnKeysPanel({ rows }: { rows: OwnKeyRow[] }) {
   const [revoking, startRevoke] = useTransition();
   const pending = creating || revoking;
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const active = rows.filter((k) => !isRevoked(k));
 
   return (
     <section className="max-w-xl space-y-3 rounded-xl border border-line bg-white p-5 shadow-sm">
@@ -68,11 +71,11 @@ export default function OwnKeysPanel({ rows }: { rows: OwnKeyRow[] }) {
           {error}
         </p>
       )}
-      {rows.length === 0 ? (
+      {active.length === 0 ? (
         <p className="text-sm text-ink/50">You don’t have any keys yet.</p>
       ) : (
         <ul className="divide-y divide-line text-sm">
-          {rows.map((k) => (
+          {active.map((k) => (
             <li
               key={k.id}
               className={`flex items-center gap-3 py-2 ${k.enabled ? "" : "text-ink/50"}`}
@@ -100,6 +103,7 @@ export default function OwnKeysPanel({ rows }: { rows: OwnKeyRow[] }) {
           ))}
         </ul>
       )}
+      <RevokedKeys rows={rows.filter(isRevoked)} />
       <MintedKeyDialog value={minted} onClose={() => setMinted(null)} />
     </section>
   );

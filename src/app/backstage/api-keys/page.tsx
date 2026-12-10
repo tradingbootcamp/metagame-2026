@@ -3,17 +3,10 @@ import { connection } from "next/server";
 import KeysPanel, { type KeyRow } from "./KeysPanel";
 import { listOwnKeys } from "./own-actions";
 import OwnKeysPanel, { type OwnKeyRow } from "./OwnKeysPanel";
+import { when } from "./RevokedKeys";
 import ToolSignIn from "@/components/ToolSignIn";
 import { getDb, schema } from "@/db";
 import { teamAccess } from "@/lib/access";
-
-const when = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "America/Los_Angeles",
-});
 
 export default async function AdminApiKeysPage() {
   await connection();
@@ -36,6 +29,7 @@ export default async function AdminApiKeysPage() {
       enabled: k.enabled,
       created: when.format(k.createdAt),
       lastUsed: k.lastRequest ? when.format(k.lastRequest) : null,
+      revoked: k.revokedAt ? when.format(k.revokedAt) : null,
     })) ?? null;
 
   return (
@@ -63,6 +57,7 @@ async function listAllKeys(): Promise<KeyRow[]> {
       enabled: apikey.enabled,
       createdAt: apikey.createdAt,
       lastRequest: apikey.lastRequest,
+      revokedAt: apikey.revokedAt,
       email: user.email,
       owner: user.name,
     })
@@ -79,5 +74,6 @@ async function listAllKeys(): Promise<KeyRow[]> {
     email: k.email,
     created: when.format(k.createdAt),
     lastUsed: k.lastRequest ? when.format(k.lastRequest) : null,
+    revoked: k.revokedAt ? when.format(k.revokedAt) : null,
   }));
 }

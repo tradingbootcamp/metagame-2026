@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { createKey, lookupAccount, revokeKey } from "./actions";
 import { buttonClass, fieldClass, smallButtonClass } from "../ui";
+import RevokedKeys, { isRevoked } from "./RevokedKeys";
 import { MintedKeyDialog } from "@/components/MintedKeyDialog";
 
 export type KeyRow = {
@@ -14,6 +15,7 @@ export type KeyRow = {
   email: string;
   created: string;
   lastUsed: string | null;
+  revoked: string | null;
 };
 
 export default function KeysPanel({ rows }: { rows: KeyRow[] }) {
@@ -24,6 +26,7 @@ export default function KeysPanel({ rows }: { rows: KeyRow[] }) {
   const [found, setFound] = useState<{ email: string; name: string } | null>(
     null,
   );
+  const active = rows.filter((k) => !isRevoked(k));
 
   return (
     <div className="space-y-6">
@@ -118,7 +121,7 @@ export default function KeysPanel({ rows }: { rows: KeyRow[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {rows.map((k) => (
+            {active.map((k) => (
               <tr key={k.id} className={k.enabled ? "" : "text-ink/50"}>
                 <td className="px-4 py-2">{k.label || "—"}</td>
                 <td className="px-4 py-2 font-mono text-xs">{k.start}…</td>
@@ -148,7 +151,7 @@ export default function KeysPanel({ rows }: { rows: KeyRow[] }) {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && (
+            {active.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-6 text-center text-ink/50">
                   No keys yet.
@@ -158,6 +161,7 @@ export default function KeysPanel({ rows }: { rows: KeyRow[] }) {
           </tbody>
         </table>
       </div>
+      <RevokedKeys rows={rows.filter(isRevoked)} />
     </div>
   );
 }
