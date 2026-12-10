@@ -21,7 +21,10 @@ const h = vi.hoisted(() => ({
   changePassword: vi.fn(),
   setPassword: vi.fn(),
   codeDelivered: vi.fn(),
+  claimTicket: vi.fn(),
+  addTicketHolderContact: vi.fn(),
 }));
+vi.mock("next/server", () => ({ after: (fn: () => unknown) => fn() }));
 vi.mock("next/headers", () => ({ headers: async () => h.headers }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -30,7 +33,7 @@ vi.mock("@/lib/auth", () => ({
   API_KEY_HEADER: "x-api-key",
   codeDelivered: h.codeDelivered,
   currentSession: async () => ({
-    user: { id: "u1", email: "ada@example.com" },
+    user: { id: "u1", email: "ada@example.com", name: "Ada Lovelace" },
     session: {},
   }),
   hasPassword: async () => false,
@@ -46,10 +49,19 @@ vi.mock("@/lib/blob", () => ({ deleteImage: vi.fn(), uploadImage: vi.fn() }));
 vi.mock("@/lib/megagame-store", () => store);
 vi.mock("@/lib/schedule-store", () => ({ invalidateSchedule: vi.fn() }));
 vi.mock("@/v2/data/speakers", () => ({ isSpeakerAccount: vi.fn(() => false) }));
-vi.mock("@/lib/ticket-store", () => ({ hasClaimedTicket: vi.fn() }));
+vi.mock("@/lib/ticket-store", () => ({
+  hasClaimedTicket: vi.fn(),
+  claimTicket: h.claimTicket,
+  normalizeTicketCode: (code: string) => code,
+  ticketLabel: (tier: string | null) => tier ?? "Ticket",
+}));
+vi.mock("@/lib/ticket-followup", () => ({
+  addTicketHolderContact: h.addTicketHolderContact,
+}));
 
 import {
   chooseMegagameClass,
+  claim,
   savePassword,
   type PasswordState,
 } from "./actions";
@@ -176,5 +188,31 @@ describe("chooseMegagameClass", () => {
       pirate: 0,
       alien: 1,
     });
+  });
+});
+
+describe("claim", () => {
+  const code = form({ code: "ABC123" });
+  beforeEach(() => vi.clearAllMocks());
+
+  it("adds the claimer to the ticket's year's Resend segment", async () => {
+    h.claimTicket.mockResolvedValue({
+      ok: true,
+      ticket: { tier: "Egg Tier", year: 2027, test: false },
+    });
+    expect(await claim({}, code)).toEqual({ claimed: "Egg Tier" });
+    expect(h.addTicketHolderContact).toHaveBeenCalledWith({
+      email: "ada@example.com",
+      name: "Ada Lovelace",
+      year: 2027,
+      test: false,
+      source: "Ticket claim",
+    });
+  });
+
+  it("adds nobody when the claim fails", async () => {
+    h.claimTicket.mockResolvedValue({ ok: false, reason: "unknown" });
+    expect((await claim({}, code)).error).toBeTruthy();
+    expect(h.addTicketHolderContact).not.toHaveBeenCalled();
   });
 });

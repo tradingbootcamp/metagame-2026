@@ -2,8 +2,12 @@ import { CORE, FROM, escapeHtml, getResend } from "@/lib/email";
 import { reportError } from "@/lib/error-report";
 import { retryRateLimited } from "@/lib/resend-retry";
 import { emailSubject, readEmail } from "@/lib/sent-emails";
+import { ticketYear } from "@/lib/tickets";
 
-const TICKET_HOLDERS_SEGMENT_ID = "352cb53c-55e4-48d4-8a11-fa32aaa73f1e";
+const TICKET_HOLDERS_SEGMENT_IDS: Record<number, string> = {
+  2026: "352cb53c-55e4-48d4-8a11-fa32aaa73f1e",
+  2027: "64246e5b-159c-4eb7-906b-fcb489a5dc87",
+};
 
 const OPENER =
   '<p style="margin:0 0 18px;font-size:17px;line-height:1.6;color:#1b1b1b;">We are less than a week out';
@@ -16,6 +20,16 @@ export type TicketFollowUp = {
   paymentId: string;
   test: boolean;
   /** reportError source, e.g. "Stripe webhook". */
+  source: string;
+};
+
+export type TicketHolderContact = {
+  email: string;
+  name?: string;
+  /** Which Metagame the ticket admits to; picks the segment. */
+  year: number;
+  test: boolean;
+  /** reportError source, e.g. "Ticket claim". */
   source: string;
 };
 
@@ -56,10 +70,62 @@ export function renderOneWeekOutEmail(
   return { subject, html };
 }
 
+type Resend = NonNullable<ReturnType<typeof getResend>>;
+
+async function upsertTicketHolder(
+  resend: Resend,
+  { email, name, year }: TicketHolderContact,
+): Promise<void> {
+  const segmentId = TICKET_HOLDERS_SEGMENT_IDS[year];
+  if (!segmentId) throw new Error(`No ticket-holders segment for ${year}`);
+  const { firstName, lastName } = splitName(name);
+  const { error } = await retryRateLimited(() =>
+    resend.contacts.create({
+      // Resend matches contacts case-sensitively.
+      email: email.trim().toLowerCase(),
+      firstName,
+      lastName,
+      segments: [{ id: segmentId }],
+    }),
+  );
+  if (error) throw new Error(`Resend contact failed: ${error.message}`);
+}
+
 /**
- * After a paid ticket: the buyer joins the ticket-holders segment and gets
- * the one-week-out logistics email. The two steps run independently and
- * soft-fail through reportError, so they can never break the ticket itself.
+ * Puts a ticket holder in their year's ticket-holders segment. Soft-fails
+ * through reportError, so it can never break the ticket or claim behind it.
+ */
+export async function addTicketHolderContact(
+  contact: TicketHolderContact,
+): Promise<void> {
+  if (contact.test) return;
+  const resend = getResend();
+  if (!resend) {
+    console.warn(
+      `[email] Resend not configured — ticket-holder contact skipped: ${contact.email}`,
+    );
+    return;
+  }
+  try {
+    await upsertTicketHolder(resend, contact);
+  } catch (err) {
+    console.error(`[${contact.source}] ticket-holder contact failed:`, err);
+    await reportError({
+      source: contact.source,
+      summary:
+        "Adding a ticket holder to Resend failed (the ticket itself is fine)",
+      details: { Email: contact.email, Year: String(contact.year) },
+      error: err,
+      mention: false,
+    });
+  }
+}
+
+/**
+ * After a paid ticket: the buyer joins their year's ticket-holders segment
+ * and, for 2026, gets the one-week-out logistics email. The two steps run
+ * independently and soft-fail through reportError, so they can never break
+ * the ticket itself.
  */
 export async function followUpTicketPurchase({
   to,
@@ -77,38 +143,40 @@ export async function followUpTicketPurchase({
     );
     return;
   }
-  const { firstName, lastName } = splitName(name);
+  const year = ticketYear(ticketType);
   const errors: string[] = [];
 
   try {
-    const { error } = await retryRateLimited(() =>
-      resend.contacts.create({
-        email: to,
-        firstName,
-        lastName,
-        properties: { ticket_type: ticketType ?? "" },
-        segments: [{ id: TICKET_HOLDERS_SEGMENT_ID }],
-      }),
-    );
-    if (error) throw new Error(`Resend contact failed: ${error.message}`);
+    await upsertTicketHolder(resend, {
+      email: to,
+      name,
+      year,
+      test,
+      source,
+    });
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err));
   }
 
-  try {
-    const source = await readEmail("one-week-out");
-    if (source == null) throw new Error("one-week-out email not found");
-    const { subject, html } = renderOneWeekOutEmail(source, firstName);
-    const { error } = await retryRateLimited(() =>
-      resend.emails.send(
-        { from: FROM, to, replyTo: [CORE], subject, html },
-        { idempotencyKey: `one-week-out/${paymentId}` },
-      ),
-    );
-    if (error) throw new Error(`Resend send failed: ${error.message}`);
-  } catch (err) {
-    errors.push(err instanceof Error ? err.message : String(err));
-  }
+  // The one-week-out email is 2026 logistics; 2027 buyers hear from us later.
+  if (year === 2026)
+    try {
+      const source = await readEmail("one-week-out");
+      if (source == null) throw new Error("one-week-out email not found");
+      const { subject, html } = renderOneWeekOutEmail(
+        source,
+        splitName(name).firstName,
+      );
+      const { error } = await retryRateLimited(() =>
+        resend.emails.send(
+          { from: FROM, to, replyTo: [CORE], subject, html },
+          { idempotencyKey: `one-week-out/${paymentId}` },
+        ),
+      );
+      if (error) throw new Error(`Resend send failed: ${error.message}`);
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
 
   if (!errors.length) return;
   const err = new Error(errors.join("; "));
