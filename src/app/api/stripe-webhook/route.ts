@@ -397,8 +397,7 @@ export async function POST(request: Request) {
         });
       }
 
-      // The follow-up is 2026 logistics; 2027 buyers hear from us later.
-      if (!stuckOnMirror && !egg2027)
+      if (!stuckOnMirror)
         await followUpTicketPurchase({
           to: email,
           name: preferredName ?? full.customer_details?.name ?? undefined,

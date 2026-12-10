@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { send, createContact, reportError } = vi.hoisted(() => ({
+const { send, createContact, addToSegment, reportError } = vi.hoisted(() => ({
   send: vi.fn(),
   createContact: vi.fn(),
+  addToSegment: vi.fn(),
   reportError: vi.fn(),
 }));
 vi.mock("@/lib/email", async (original) => ({
   ...(await original<typeof import("@/lib/email")>()),
   getResend: () => ({
     emails: { send },
-    contacts: { create: createContact },
+    contacts: { create: createContact, segments: { add: addToSegment } },
   }),
 }));
 vi.mock("@/lib/error-report", () => ({ reportError }));
@@ -18,6 +19,7 @@ vi.mock("@/lib/sent-emails", async (original) => ({
   readEmail: async () => FIXTURE,
 }));
 import {
+  addTicketHolderContact,
   followUpTicketPurchase,
   renderOneWeekOutEmail,
 } from "./ticket-followup";
@@ -94,11 +96,11 @@ describe("renderOneWeekOutEmail", () => {
 
 describe("followUpTicketPurchase", () => {
   const ok = { data: { id: "x" }, error: null, headers: null };
-  const followUp = () =>
+  const followUp = (ticketType = "Standard") =>
     followUpTicketPurchase({
       to: "ada@example.com",
       name: "Ada Lovelace",
-      ticketType: "Standard",
+      ticketType,
       paymentId: "pi_1",
       test: false,
       source: "Stripe webhook",
@@ -118,6 +120,18 @@ describe("followUpTicketPurchase", () => {
     expect(send.mock.calls[0][1]).toEqual({
       idempotencyKey: "one-week-out/pi_1",
     });
+    expect(createContact.mock.calls[0][0].segments).toEqual([
+      { id: "352cb53c-55e4-48d4-8a11-fa32aaa73f1e" },
+    ]);
+  });
+
+  it("puts a 2027 buyer in the 2027 segment without the 2026 email", async () => {
+    await followUp("Egg Tier");
+    expect(createContact.mock.calls[0][0].segments).toEqual([
+      { id: "64246e5b-159c-4eb7-906b-fcb489a5dc87" },
+    ]);
+    expect(send).not.toHaveBeenCalled();
+    expect(reportError).not.toHaveBeenCalled();
   });
 
   it("rides out a rate limit on both steps", async () => {
@@ -135,5 +149,66 @@ describe("followUpTicketPurchase", () => {
     expect(createContact).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledTimes(2);
     expect(reportError).not.toHaveBeenCalled();
+  });
+});
+
+describe("addTicketHolderContact", () => {
+  const ok = { data: { id: "x" }, error: null, headers: null };
+  const contact = {
+    email: "ada@example.com",
+    name: "Ada Lovelace",
+    ticketType: "Egg Tier",
+    year: 2027,
+    test: false,
+    source: "Ticket claim",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createContact.mockResolvedValue(ok);
+    addToSegment.mockResolvedValue(ok);
+  });
+
+  it("creates the contact in the year's segment, with no email", async () => {
+    await addTicketHolderContact(contact);
+    expect(createContact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "ada@example.com",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        segments: [{ id: "64246e5b-159c-4eb7-906b-fcb489a5dc87" }],
+      }),
+    );
+    expect(addToSegment).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("adds an existing contact to the segment", async () => {
+    createContact.mockResolvedValue({
+      data: null,
+      error: { name: "validation_error", message: "Contact already exists" },
+      headers: null,
+    });
+    await addTicketHolderContact(contact);
+    expect(addToSegment).toHaveBeenCalledWith({
+      email: "ada@example.com",
+      segmentId: "64246e5b-159c-4eb7-906b-fcb489a5dc87",
+    });
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it("reports instead of throwing when Resend fails", async () => {
+    createContact.mockResolvedValue({
+      data: null,
+      error: { name: "application_error", message: "Down" },
+      headers: null,
+    });
+    await expect(addTicketHolderContact(contact)).resolves.toBeUndefined();
+    expect(reportError).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips test tickets", async () => {
+    await addTicketHolderContact({ ...contact, test: true });
+    expect(createContact).not.toHaveBeenCalled();
   });
 });

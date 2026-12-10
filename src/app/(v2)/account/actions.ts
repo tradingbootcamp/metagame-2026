@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getDb, schema } from "@/db";
 import {
   API_KEY_HEADER,
@@ -34,7 +35,9 @@ import {
   normalizeTicketCode,
   ticketLabel,
   unclaimTicket,
+  type TicketRow,
 } from "@/lib/ticket-store";
+import { addTicketHolderContact } from "@/lib/ticket-followup";
 import { EVENT_YEAR } from "@/lib/tickets";
 
 export type FormState = { error?: string; saved?: boolean };
@@ -262,8 +265,25 @@ export async function claim(
   if (code.length !== 6) return { error: "Codes are 6 characters." };
   const result = await claimTicket(session.user.id, code);
   if (!result.ok) return { error: CLAIM_ERRORS[result.reason] };
+  joinTicketHolders(session.user, result.ticket);
   revalidatePath("/account");
   return { claimed: ticketLabel(result.ticket.tier) };
+}
+
+function joinTicketHolders(
+  user: { email: string; name?: string | null },
+  ticket: TicketRow,
+) {
+  after(() =>
+    addTicketHolderContact({
+      email: user.email,
+      name: user.name ?? undefined,
+      ticketType: ticket.tier ?? undefined,
+      year: ticket.year,
+      test: ticket.test,
+      source: "Ticket claim",
+    }),
+  );
 }
 
 /** Claims a ticket the signed-in user bought, by its row rather than its code. */
@@ -275,6 +295,7 @@ export async function claimMine(paymentId: string): Promise<ClaimState> {
     paymentId,
   );
   if (!result.ok) return { error: CLAIM_ERRORS[result.reason] };
+  joinTicketHolders(session.user, result.ticket);
   revalidatePath("/account");
   return { claimed: ticketLabel(result.ticket.tier) };
 }

@@ -1,6 +1,9 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { getDb, schema } from "@/db";
 import { EXPIRED, requireAccess } from "@/lib/admin-auth";
 import {
   CHECKIN_QUERY_MAX,
@@ -19,6 +22,9 @@ import {
   claimTicketFor,
   undoCheckIn,
 } from "@/lib/ticket-store";
+import { addTicketHolderContact } from "@/lib/ticket-followup";
+
+const { user } = schema;
 
 const TOOL = "/backstage/checkin";
 
@@ -78,6 +84,23 @@ export async function arriveAction(
       revalidatePath(TOOL);
       return { error: CLAIM_ERRORS[claimed.reason] };
     }
+    const { tier, year, test } = claimed.ticket;
+    after(async () => {
+      const [attendee] = await getDb()
+        .select({ email: user.email, name: user.name })
+        .from(user)
+        .where(eq(user.id, forUserId))
+        .limit(1);
+      if (!attendee) return;
+      await addTicketHolderContact({
+        email: attendee.email,
+        name: attendee.name,
+        ticketType: tier ?? undefined,
+        year,
+        test,
+        source: "Check-in desk",
+      });
+    });
   }
 
   if (badge !== null && badge !== ticket.badgeCode) {
