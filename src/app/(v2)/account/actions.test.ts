@@ -204,7 +204,6 @@ describe("claim", () => {
     expect(h.addTicketHolderContact).toHaveBeenCalledWith({
       email: "ada@example.com",
       name: "Ada Lovelace",
-      ticketType: "Egg Tier",
       year: 2027,
       test: false,
       source: "Ticket claim",

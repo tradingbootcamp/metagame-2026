@@ -278,7 +278,6 @@ function joinTicketHolders(
     addTicketHolderContact({
       email: user.email,
       name: user.name ?? undefined,
-      ticketType: ticket.tier ?? undefined,
       year: ticket.year,
       test: ticket.test,
       source: "Ticket claim",

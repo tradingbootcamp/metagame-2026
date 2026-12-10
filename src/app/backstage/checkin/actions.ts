@@ -84,7 +84,7 @@ export async function arriveAction(
       revalidatePath(TOOL);
       return { error: CLAIM_ERRORS[claimed.reason] };
     }
-    const { tier, year, test } = claimed.ticket;
+    const { year, test } = claimed.ticket;
     after(async () => {
       const [attendee] = await getDb()
         .select({ email: user.email, name: user.name })
@@ -95,7 +95,6 @@ export async function arriveAction(
       await addTicketHolderContact({
         email: attendee.email,
         name: attendee.name,
-        ticketType: tier ?? undefined,
         year,
         test,
         source: "Check-in desk",

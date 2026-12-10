@@ -26,7 +26,6 @@ export type TicketFollowUp = {
 export type TicketHolderContact = {
   email: string;
   name?: string;
-  ticketType?: string;
   /** Which Metagame the ticket admits to; picks the segment. */
   year: number;
   test: boolean;
@@ -75,7 +74,7 @@ type Resend = NonNullable<ReturnType<typeof getResend>>;
 
 async function upsertTicketHolder(
   resend: Resend,
-  { email, name, ticketType, year }: TicketHolderContact,
+  { email, name, year }: TicketHolderContact,
 ): Promise<void> {
   const segmentId = TICKET_HOLDERS_SEGMENT_IDS[year];
   if (!segmentId) throw new Error(`No ticket-holders segment for ${year}`);
@@ -86,7 +85,6 @@ async function upsertTicketHolder(
       email: email.trim().toLowerCase(),
       firstName,
       lastName,
-      properties: { ticket_type: ticketType ?? "" },
       segments: [{ id: segmentId }],
     }),
   );
@@ -152,7 +150,6 @@ export async function followUpTicketPurchase({
     await upsertTicketHolder(resend, {
       email: to,
       name,
-      ticketType,
       year,
       test,
       source,
