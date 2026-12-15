@@ -76,6 +76,12 @@ export function invalidateSchedule(): void {
   revalidateTag(SCHEDULE_TAG, { expire: 0 });
 }
 
+const RSVPS_TAG = "rsvps";
+
+function invalidateRsvps(): void {
+  revalidateTag(RSVPS_TAG, { expire: 0 });
+}
+
 /** Straight from the database: for admin writes that merge over the current row. */
 export async function querySchedule(): Promise<Schedule> {
   const db = getDb();
@@ -578,6 +584,17 @@ export async function rsvp(
   sessionId: string,
   userId: string,
 ): Promise<RsvpStatus> {
+  try {
+    return await takeSeat(sessionId, userId);
+  } finally {
+    invalidateRsvps();
+  }
+}
+
+async function takeSeat(
+  sessionId: string,
+  userId: string,
+): Promise<RsvpStatus> {
   const db = getDb();
   const mine = and(eq(rsvps.sessionId, sessionId), eq(rsvps.userId, userId));
   // The capacity trigger runs before ON CONFLICT is considered, so an upsert
@@ -646,6 +663,14 @@ export async function releaseUpcomingSeats(
 
 /** Seats waitlisted people, earliest first, until the session is full. */
 async function promoteWaitlist(sessionId: string): Promise<void> {
+  try {
+    await seatWaitlist(sessionId);
+  } finally {
+    invalidateRsvps();
+  }
+}
+
+async function seatWaitlist(sessionId: string): Promise<void> {
   const db = getDb();
   const waiting = await db
     .select({ userId: rsvps.userId })
@@ -783,17 +808,33 @@ async function canSeeRsvpNames(sessionId: string): Promise<boolean> {
   return row !== undefined;
 }
 
-export async function loadSessionRsvps(
-  sessionId: string,
-): Promise<SessionRsvps> {
-  const [showNames, rows] = await Promise.all([
-    canSeeRsvpNames(sessionId),
+// Same keying and TTL backstop as loadSchedule. SCHEDULE_TAG too: names and
+// deleted sessions or accounts reach these rows through it.
+const loadRsvpRows = unstable_cache(
+  (sessionId: string) =>
     getDb()
       .select({ status: rsvps.status, userId: rsvps.userId, name: publicName })
       .from(rsvps)
       .innerJoin(user, eq(user.id, rsvps.userId))
       .where(eq(rsvps.sessionId, sessionId))
       .orderBy(asc(rsvps.createdAt)),
+  [
+    "rsvps",
+    env.DATABASE_URL ? new URL(env.DATABASE_URL).host : "",
+    process.env.VERCEL_DEPLOYMENT_ID ?? "",
+  ],
+  {
+    tags: [RSVPS_TAG, SCHEDULE_TAG],
+    revalidate: process.env.NODE_ENV === "production" ? 86400 : 5,
+  },
+);
+
+export async function loadSessionRsvps(
+  sessionId: string,
+): Promise<SessionRsvps> {
+  const [showNames, rows] = await Promise.all([
+    canSeeRsvpNames(sessionId),
+    loadRsvpRows(sessionId),
   ]);
   return summarizeRsvps(rows, showNames);
 }
