@@ -1,5 +1,9 @@
 import { env } from "@/env";
-import { airtableConfig, airtableFetch } from "@/lib/airtable-config";
+import {
+  airtableConfig,
+  airtableFetch,
+  airtableFetchRetrying,
+} from "@/lib/airtable-config";
 import { cleanDiscordHandle } from "@/lib/discord-handle";
 import { EMAIL_LIST_VALUE, type InterestValue } from "@/lib/interests";
 import type { Utm } from "@/lib/utm";
@@ -69,7 +73,7 @@ export async function recordSignup(
   if (name) fields[NAME_FIELD] = name;
   if (notes) fields[NOTES_FIELD] = notes;
 
-  const res = await airtableFetch(tableUrl, {
+  const res = await airtableFetchRetrying(tableUrl, {
     method: "PATCH",
     headers: {
       Authorization: `Bearer ${AIRTABLE_API_KEY}`,
@@ -183,7 +187,7 @@ async function existingInterests(
     filterByFormula: `{${airtableConfig.signupEmailField}}='${literal}'`,
   });
   query.append("fields[]", INTEREST_FIELD);
-  const res = await airtableFetch(`${tableUrl}?${query}`, {
+  const res = await airtableFetchRetrying(`${tableUrl}?${query}`, {
     headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!res.ok) {
