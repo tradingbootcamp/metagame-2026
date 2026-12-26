@@ -1,4 +1,4 @@
-import { fetchWithin } from "@/lib/fetch-timeout";
+import { fetchWithin, fetchWithinRetrying } from "@/lib/fetch-timeout";
 
 // Public Airtable identifiers for the Metagame 2026 base. These aren't secrets —
 // they're useless without AIRTABLE_API_KEY (the one real credential, still in env) —
@@ -37,3 +37,6 @@ export const airtableConfig = {
 
 /** Every Airtable API call goes through this, so a stall can't hold a request open. */
 export const airtableFetch = fetchWithin(10_000);
+
+/** For reads and upserts, which are safe to repeat when a call stalls. */
+export const airtableFetchRetrying = fetchWithinRetrying(5_000);

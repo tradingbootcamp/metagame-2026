@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchWithin } from "./fetch-timeout";
+import { fetchWithin, fetchWithinRetrying } from "./fetch-timeout";
 
 /** A server that never answers, but honors the abort like real fetch. */
 function hangingFetch() {
@@ -48,6 +48,41 @@ describe("fetchWithin", () => {
   });
 });
 
+describe("fetchWithinRetrying", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("tries again after a stall", async () => {
+    const mock = hangingFetch();
+    const flaky = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      flaky.mock.calls.length === 1
+        ? mock(input, init)
+        : Promise.resolve(new Response("ok")),
+    );
+    vi.stubGlobal("fetch", flaky);
+    const res = await fetchWithinRetrying(5)("https://x.test");
+    expect(await res.text()).toBe("ok");
+    expect(flaky).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after the second stall", async () => {
+    const hanging = hangingFetch();
+    vi.stubGlobal("fetch", hanging);
+    await expect(
+      fetchWithinRetrying(5)("https://x.test"),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(hanging).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't retry an error response", async () => {
+    const down = vi.fn(async () => new Response("no", { status: 500 }));
+    vi.stubGlobal("fetch", down);
+    expect((await fetchWithinRetrying(1000)("https://x.test")).status).toBe(
+      500,
+    );
+    expect(down).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the Airtable and OpenNode helpers", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -69,7 +104,8 @@ describe("the Airtable and OpenNode helpers", () => {
     vi.stubGlobal("fetch", hanging);
     vi.stubEnv("AIRTABLE_API_KEY", "key");
     vi.resetModules();
-    vi.doMock("@/lib/fetch-timeout", () => ({
+    vi.doMock("@/lib/fetch-timeout", async (importActual) => ({
+      ...(await importActual<typeof import("./fetch-timeout")>()),
       fetchWithin: () => (input: RequestInfo | URL, init?: RequestInit) =>
         fetch(input, { ...init, signal: AbortSignal.timeout(5) }),
     }));

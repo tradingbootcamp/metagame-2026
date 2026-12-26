@@ -10,3 +10,19 @@ export function fetchWithin(ms: number): typeof fetch {
     });
   };
 }
+
+/**
+ * fetchWithin, plus one more try if the first stalls or can't connect. Only for
+ * requests that are safe to send twice: a timed-out write may still have landed.
+ */
+export function fetchWithinRetrying(ms: number): typeof fetch {
+  const attempt = fetchWithin(ms);
+  return async (input, init) => {
+    try {
+      return await attempt(input, init);
+    } catch (err) {
+      if (init?.signal?.aborted) throw err;
+      return attempt(input, init);
+    }
+  };
+}
