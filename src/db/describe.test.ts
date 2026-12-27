@@ -38,6 +38,7 @@ describe("describeSchema", () => {
       "sessions",
       "sign_drafts",
       "tickets",
+      "tracking_links",
       "unconference_note_reactions",
       "unconference_notes",
       "user",
@@ -197,6 +198,7 @@ describe("describeSchema", () => {
       "Budget",
       "Megagame",
       "Signs",
+      "Links",
     ]);
     expect(info.groups.flatMap((g) => g.tables.map((t) => t.name))).toEqual([
       "user",
@@ -228,6 +230,7 @@ describe("describeSchema", () => {
       "hat_steals",
       "hat_schedule",
       "sign_drafts",
+      "tracking_links",
     ]);
   });
 

@@ -539,7 +539,7 @@ export const API_AREAS: Area[] = [
   },
   {
     title: "Tracking links",
-    blurb: "Short /go/ links with UTM attribution, stored in Airtable.",
+    blurb: "Short /go/ links with UTM attribution.",
     endpoints: [
       {
         method: "GET",
@@ -554,7 +554,7 @@ export const API_AREAS: Area[] = [
         path: "/api/admin/links",
         permission: "links.manage",
         summary:
-          "Creates a link. UTM values snap to Airtable's spelling. 409 with the existing link if the slug is taken.",
+          "Creates a link. UTM values snap to the spelling already in use. 409 with the existing link if the slug is taken.",
         body: [
           {
             name: "destination",

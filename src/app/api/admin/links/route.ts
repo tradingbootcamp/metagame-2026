@@ -1,14 +1,13 @@
 import { revalidatePath } from "next/cache";
 import { authorize, error, json, message, readBody } from "@/lib/admin-api";
 import { siteOrigin } from "@/lib/site-origin";
+import { parseLinkFields, shortUrl } from "@/lib/tracking-links";
 import {
   createTrackingLink,
   findTrackingLink,
   listTrackingLinks,
   loadLinkOptions,
-  parseLinkFields,
-  shortUrl,
-} from "@/lib/tracking-links";
+} from "@/lib/tracking-link-store";
 
 export const dynamic = "force-dynamic";
 
@@ -26,14 +25,14 @@ export async function GET(request: Request) {
       })),
     });
   } catch (err) {
-    return airtableFailed(err);
+    return linksFailed(err);
   }
 }
 
 /**
  * Creates one link, checked as the /backstage/links form checks it:
  * `{destination, slug, source, medium, placement, campaign?, internalName?}`.
- * UTM values snap to Airtable's spelling; campaign must already be a choice
+ * UTM values snap to the spelling already in use; campaign must be one the form offers
  * and defaults to the form's. A taken slug's 409 carries the `existing` link.
  */
 export async function POST(request: Request) {
@@ -48,13 +47,17 @@ export async function POST(request: Request) {
     const parsed = parseLinkFields(body, options, origin);
     if (!parsed.ok) return error(parsed.error, 400, parsed.field);
     const { fields } = parsed;
-    const existing = await findTrackingLink(fields.slug);
-    if (existing) {
+    const link = await createTrackingLink({
+      ...fields,
+      createdBy: access.name,
+    });
+    if (!link) {
+      const existing = await findTrackingLink(fields.slug);
       return json(
         {
           error: "That short name is already taken.",
           field: "slug",
-          existing: {
+          existing: existing && {
             destination: existing.destination,
             shortUrl: shortUrl(origin, existing.slug),
           },
@@ -63,10 +66,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const link = await createTrackingLink({
-      ...fields,
-      createdBy: access.name,
-    });
     revalidatePath("/backstage/links");
     return json(
       {
@@ -77,11 +76,11 @@ export async function POST(request: Request) {
       201,
     );
   } catch (err) {
-    return airtableFailed(err);
+    return linksFailed(err);
   }
 }
 
-function airtableFailed(err: unknown): Response {
-  console.error("[links api] Airtable call failed:", err);
+function linksFailed(err: unknown): Response {
+  console.error("[links api] failed:", err);
   return error(message(err), 502);
 }

@@ -1,11 +1,8 @@
-import { env } from "@/env";
-import { airtableConfig, airtableFetch } from "@/lib/airtable-config";
-import { tracedFetch } from "@/lib/airtable-trace";
-import { fetchWithinRetrying } from "@/lib/fetch-timeout";
 import { SPONSOR_FORM_URL, VOLUNTEER_FORM_PATH } from "@/v2/lib/links";
 
 // Short links: /go/{slug} → Destination with the row's UTMs appended. Rows live
-// in the Airtable "Tracking Links" table and are created from /backstage/links.
+// in Postgres (tracking-link-store.ts) and are managed at /backstage/links. This
+// half has no server imports, so the form can use it too.
 
 export type TrackingLink = {
   id: string;
@@ -27,13 +24,15 @@ export type NewTrackingLink = Omit<
   "id" | "createdAt" | "active" | "template"
 >;
 
+/** Everything but the slug, which is already printed and posted. */
+export type LinkEdit = Omit<NewTrackingLink, "slug" | "createdBy"> &
+  Pick<TrackingLink, "active" | "template">;
+
 export const GO_PREFIX = "/go/";
 
 export { PROMO_PARAM, promoCode } from "@/lib/promo-code";
 
-// The UTM fields mirror single-select columns in Airtable; their choice lists
-// are the source of truth. Open fields also take a typed value, which `typecast`
-// on create turns into a new choice. Values are stored as typed ("Puzzle World")
+// Open fields take a typed value as well as the ones on offer. Values are stored as typed ("Puzzle World")
 // and only slugified when the redirect writes the utm_* params.
 export const UTM_SELECT_FIELDS = [
   "source",
@@ -59,7 +58,7 @@ export function snapToOption(
   return options.find((o) => o.toLowerCase() === needle) ?? value.trim();
 }
 
-/** Preselected when Airtable still lists it; otherwise the first choice wins. */
+/** Preselected when it's on offer; otherwise the first choice wins. */
 export const PREFERRED_CAMPAIGN = "metagame-2026";
 export function defaultCampaign(options: LinkOptions): string {
   return options.campaign.includes(PREFERRED_CAMPAIGN)
@@ -251,222 +250,4 @@ export function buildDestinationUrl(
 
 export function shortUrl(siteOrigin: string, slug: string): string {
   return `${siteOrigin.replace(/\/$/, "")}${GO_PREFIX}${slug}`;
-}
-
-// --- Airtable ---
-
-type AirtableRecord = {
-  id: string;
-  createdTime: string;
-  fields: Record<string, unknown>;
-};
-
-const text = (v: unknown) => (typeof v === "string" ? v : "");
-
-function toLink(record: AirtableRecord): TrackingLink {
-  const f = record.fields;
-  return {
-    id: record.id,
-    slug: text(f.Slug),
-    destination: text(f.Destination),
-    source: text(f.Source),
-    medium: text(f.Medium),
-    campaign: text(f.Campaign),
-    placement: text(f.Placement),
-    internalName: text(f["Internal Name"]),
-    createdBy: text(f["Created By"]),
-    createdAt: record.createdTime,
-    active: f.Active === true,
-    template: f.Template === true,
-  };
-}
-
-function tableUrl() {
-  return `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.trackingLinksTableId)}`;
-}
-
-async function airtable(
-  url: string,
-  init?: RequestInit,
-  fetcher: typeof fetch = airtableFetch,
-) {
-  const { AIRTABLE_API_KEY } = env;
-  if (!AIRTABLE_API_KEY) throw new Error("Airtable is not configured");
-  const res = await fetcher(url, {
-    ...init,
-    cache: "no-store",
-    headers: {
-      Authorization: `Bearer ${AIRTABLE_API_KEY}`,
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-  });
-  if (!res.ok) {
-    throw new Error(`Airtable responded ${res.status}: ${await res.text()}`);
-  }
-  return res.json();
-}
-
-/** Every link, newest first. */
-export async function listTrackingLinks(): Promise<TrackingLink[]> {
-  const records: AirtableRecord[] = [];
-  let offset: string | undefined;
-  do {
-    const params = new URLSearchParams({ pageSize: "100" });
-    if (offset) params.set("offset", offset);
-    const page = (await airtable(`${tableUrl()}?${params}`)) as {
-      records: AirtableRecord[];
-      offset?: string;
-    };
-    records.push(...page.records);
-    offset = page.offset;
-  } while (offset);
-  return records
-    .map(toLink)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-const escapeFormula = (s: string) =>
-  s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-
-export async function findTrackingLink(
-  slug: string,
-  fetcher?: typeof fetch,
-): Promise<TrackingLink | null> {
-  const params = new URLSearchParams({
-    filterByFormula: `LOWER({Slug})='${escapeFormula(slug)}'`,
-    maxRecords: "1",
-  });
-  const page = (await airtable(
-    `${tableUrl()}?${params}`,
-    undefined,
-    fetcher,
-  )) as {
-    records: AirtableRecord[];
-  };
-  return page.records[0] ? toLink(page.records[0]) : null;
-}
-
-export async function createTrackingLink(
-  link: NewTrackingLink,
-): Promise<TrackingLink> {
-  const fields: Record<string, unknown> = {
-    Slug: link.slug,
-    Destination: link.destination,
-    Source: link.source,
-    Medium: link.medium,
-    Campaign: link.campaign,
-    "Created By": link.createdBy,
-    Active: true,
-  };
-  if (link.placement) fields.Placement = link.placement;
-  if (link.internalName) fields["Internal Name"] = link.internalName;
-  const created = (await airtable(tableUrl(), {
-    method: "POST",
-    // typecast: a new Source value becomes a choice instead of a 422.
-    body: JSON.stringify({ records: [{ fields }], typecast: true }),
-  })) as { records: AirtableRecord[] };
-  return toLink(created.records[0]);
-}
-
-const FIELD_NAMES: Record<UtmSelectField, string> = {
-  source: "Source",
-  medium: "Medium",
-  campaign: "Campaign",
-  placement: "Placement",
-};
-const SCHEMA_TTL_SECONDS = 300;
-const CRM_NAME_FIELD = "Server Name";
-
-type MetaField = {
-  name: string;
-  options?: { choices?: { name: string }[] };
-};
-
-const cached = (): RequestInit => ({
-  headers: { Authorization: `Bearer ${env.AIRTABLE_API_KEY}` },
-  next: { revalidate: SCHEMA_TTL_SECONDS },
-});
-
-/**
- * Choice lists of the select columns; placement also offers every Discord server
- * from the outreach CRM. Throws when Airtable can't be read: there's no sensible
- * stand-in for the lists.
- */
-export async function loadLinkOptions(): Promise<LinkOptions> {
-  if (!env.AIRTABLE_API_KEY) throw new Error("Airtable is not configured");
-  const [schemaRes, crmRes] = await Promise.all([
-    airtableFetch(
-      `https://api.airtable.com/v0/meta/bases/${airtableConfig.baseId}/tables`,
-      cached(),
-    ),
-    airtableFetch(
-      `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.discordOutreachTableId)}?${new URLSearchParams(
-        { "fields[]": CRM_NAME_FIELD, pageSize: "100" },
-      )}`,
-      cached(),
-    ),
-  ]);
-  if (!schemaRes.ok)
-    throw new Error(`Airtable schema read failed (${schemaRes.status})`);
-  if (!crmRes.ok)
-    throw new Error(`Discord Outreach CRM read failed (${crmRes.status})`);
-
-  const { tables } = (await schemaRes.json()) as {
-    tables: { id: string; fields: MetaField[] }[];
-  };
-  const table = tables.find(
-    (t) => t.id === airtableConfig.trackingLinksTableId,
-  );
-  if (!table) throw new Error("Tracking Links table not found in schema");
-  const choices = (field: UtmSelectField) =>
-    table.fields
-      .find((f) => f.name === FIELD_NAMES[field])
-      ?.options?.choices?.map((c) => c.name) ?? [];
-
-  const crm = (await crmRes.json()) as { records: AirtableRecord[] };
-  const servers = crm.records
-    .map((r) => r.fields[CRM_NAME_FIELD])
-    .filter((v): v is string => typeof v === "string" && v.trim() !== "");
-  const placement = choices("placement");
-  const seen = new Set(placement.map((p) => p.toLowerCase()));
-  for (const s of servers) {
-    if (!seen.has(s.toLowerCase())) {
-      placement.push(s);
-      seen.add(s.toLowerCase());
-    }
-  }
-
-  return {
-    source: choices("source"),
-    medium: choices("medium"),
-    campaign: choices("campaign"),
-    placement,
-  };
-}
-
-// Redirect lookups are cached briefly per server instance: a link posted in a
-// busy channel gets a burst of preview-bot hits, and Airtable's rate limit is
-// 5 req/s per base. Concurrent misses share one lookup, and one that stalls
-// twice gives up so /go can fall back to the homepage; failures aren't cached.
-const CACHE_TTL_MS = 60_000;
-const lookupFetch = fetchWithinRetrying(2_500, tracedFetch);
-const cache = new Map<string, { at: number; link: TrackingLink | null }>();
-const inFlight = new Map<string, Promise<TrackingLink | null>>();
-
-export async function resolveTrackingLink(
-  slug: string,
-): Promise<TrackingLink | null> {
-  const hit = cache.get(slug);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.link;
-  const pending = inFlight.get(slug);
-  if (pending) return pending;
-  const lookup = findTrackingLink(slug, lookupFetch)
-    .then((link) => {
-      cache.set(slug, { at: Date.now(), link });
-      return link;
-    })
-    .finally(() => inFlight.delete(slug));
-  inFlight.set(slug, lookup);
-  return lookup;
 }

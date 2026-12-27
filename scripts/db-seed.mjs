@@ -41,8 +41,9 @@
 //   host     mg_seed_revoked_000000000000000000000000000000000000000000000000000
 //            (revoked, so it answers 401)
 //
-// Not seeded: promo codes and tracking links live in Stripe and Airtable,
-// not Postgres; sessions (the auth kind) are minted by signing in.
+// Plus three /go/ links: seed-discord, seed-poster, seed-off (tracking off).
+//
+// Not seeded: promo codes live in Stripe, not Postgres; sessions (the auth kind) are minted by signing in.
 import { createHash, scryptSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
@@ -1192,6 +1193,26 @@ counts.user_permission_grants = await upsert(
   ["tickets.view", "links.manage"].map((permission) => ({
     user_id: users.grants.id,
     permission,
+  })),
+);
+
+counts.tracking_links = await upsert(
+  "tracking_links",
+  ["slug"],
+  [
+    ["seed-discord", "", "discord", "social", "Puzzle World", true],
+    ["seed-poster", "#tickets", "poster", "print", "Berkeley", true],
+    ["seed-off", "#faq", "newsletter", "email", "Old newsletter", false],
+  ].map(([slug, hash, source, medium, placement, active]) => ({
+    slug,
+    destination: `https://metagame.games/${hash}`,
+    source,
+    medium,
+    campaign: "metagame-2026",
+    placement,
+    internal_name: `${placement} · ${source}`,
+    created_by: "Example",
+    active,
   })),
 );
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  resolveTrackingLink: vi.fn(),
+  findTrackingLink: vi.fn(),
   reportErrorOnce: vi.fn(async () => {}),
 }));
 vi.mock("next/server", async (importActual) => ({
@@ -11,9 +11,8 @@ vi.mock("next/server", async (importActual) => ({
 vi.mock("@/lib/error-report", () => ({
   reportErrorOnce: mocks.reportErrorOnce,
 }));
-vi.mock("@/lib/tracking-links", async (importActual) => ({
-  ...(await importActual<typeof import("@/lib/tracking-links")>()),
-  resolveTrackingLink: mocks.resolveTrackingLink,
+vi.mock("@/lib/tracking-link-store", () => ({
+  findTrackingLink: mocks.findTrackingLink,
 }));
 
 import { GET } from "./route";
@@ -27,7 +26,7 @@ describe("/go when the lookup fails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.resolveTrackingLink.mockRejectedValue(new Error("timed out"));
+    mocks.findTrackingLink.mockRejectedValue(new Error("timed out"));
   });
   afterEach(() => {
     vi.unstubAllEnvs();

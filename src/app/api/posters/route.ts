@@ -1,6 +1,7 @@
 import { loadPosterCatalog } from "@/lib/poster-catalog";
 import { isPosterLink, linkPromo } from "@/lib/poster-options";
-import { findTrackingLink, PROMO_PARAM, promoCode } from "@/lib/tracking-links";
+import { PROMO_PARAM, promoCode } from "@/lib/tracking-links";
+import { findTrackingLink } from "@/lib/tracking-link-store";
 import { createPosterPdf, createPosterQrSvg } from "@/lib/poster-pdf";
 import { checkPosterPromo } from "@/lib/poster-promo";
 import { parsePosterQr } from "@/lib/qr-styles";
