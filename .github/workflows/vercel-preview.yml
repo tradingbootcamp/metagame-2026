@@ -88,12 +88,6 @@ jobs:
       - name: Run database migrations
         run: pnpm db:migrate
 
-      # TEMPORARY, removed before merge: does the repo's Airtable key work?
-      - name: Check the tracking links copy
-        env:
-          AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
-        run: node scripts/import-tracking-links.mjs --dry-run
-
       - name: Deploy
         id: deploy
         # `shell: bash` for pipefail — the default `bash -e` takes the pipeline's
