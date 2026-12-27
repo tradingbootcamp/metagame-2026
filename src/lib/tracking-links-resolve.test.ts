@@ -71,22 +71,28 @@ describe("resolveTrackingLink", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("gives up on a stalled lookup, and retries afterwards", async () => {
+  it("tries again when a lookup can't connect", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect((await resolveTrackingLink("puzzle"))?.slug).toBe("puzzle");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after two stalled tries, and looks again afterwards", async () => {
     vi.useRealTimers();
     const timeout = vi
       .spyOn(AbortSignal, "timeout")
       .mockImplementation(() => AbortSignal.abort(new Error("timed out")));
-    fetchMock.mockImplementationOnce(
-      (_url: string, init: RequestInit) =>
-        new Promise((_, reject) => {
-          if (init.signal?.aborted) reject(init.signal.reason);
-          init.signal?.addEventListener("abort", () =>
-            reject(init.signal?.reason),
-          );
-        }),
-    );
+    const stall = (_url: string, init: RequestInit) =>
+      new Promise((_, reject) => {
+        if (init.signal?.aborted) reject(init.signal.reason);
+        init.signal?.addEventListener("abort", () =>
+          reject(init.signal?.reason),
+        );
+      });
+    fetchMock.mockImplementationOnce(stall).mockImplementationOnce(stall);
     await expect(resolveTrackingLink("puzzle")).rejects.toThrow("timed out");
-    expect(timeout).toHaveBeenCalledWith(5_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(timeout).toHaveBeenCalledWith(2_500);
     timeout.mockRestore();
     expect((await resolveTrackingLink("puzzle"))?.slug).toBe("puzzle");
   });

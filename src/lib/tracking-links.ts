@@ -1,5 +1,6 @@
 import { env } from "@/env";
 import { airtableConfig, airtableFetch } from "@/lib/airtable-config";
+import { fetchWithinRetrying } from "@/lib/fetch-timeout";
 import { SPONSOR_FORM_URL, VOLUNTEER_FORM_PATH } from "@/v2/lib/links";
 
 // Short links: /go/{slug} → Destination with the row's UTMs appended. Rows live
@@ -283,10 +284,14 @@ function tableUrl() {
   return `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.trackingLinksTableId)}`;
 }
 
-async function airtable(url: string, init?: RequestInit) {
+async function airtable(
+  url: string,
+  init?: RequestInit,
+  fetcher: typeof fetch = airtableFetch,
+) {
   const { AIRTABLE_API_KEY } = env;
   if (!AIRTABLE_API_KEY) throw new Error("Airtable is not configured");
-  const res = await airtableFetch(url, {
+  const res = await fetcher(url, {
     ...init,
     cache: "no-store",
     headers: {
@@ -325,13 +330,17 @@ const escapeFormula = (s: string) =>
 
 export async function findTrackingLink(
   slug: string,
-  signal?: AbortSignal,
+  fetcher?: typeof fetch,
 ): Promise<TrackingLink | null> {
   const params = new URLSearchParams({
     filterByFormula: `LOWER({Slug})='${escapeFormula(slug)}'`,
     maxRecords: "1",
   });
-  const page = (await airtable(`${tableUrl()}?${params}`, { signal })) as {
+  const page = (await airtable(
+    `${tableUrl()}?${params}`,
+    undefined,
+    fetcher,
+  )) as {
     records: AirtableRecord[];
   };
   return page.records[0] ? toLink(page.records[0]) : null;
@@ -437,10 +446,10 @@ export async function loadLinkOptions(): Promise<LinkOptions> {
 
 // Redirect lookups are cached briefly per server instance: a link posted in a
 // busy channel gets a burst of preview-bot hits, and Airtable's rate limit is
-// 5 req/s per base. Concurrent misses share one lookup, and a stalled one gives
-// up so /go can fall back to the homepage; failures aren't cached.
+// 5 req/s per base. Concurrent misses share one lookup, and one that stalls
+// twice gives up so /go can fall back to the homepage; failures aren't cached.
 const CACHE_TTL_MS = 60_000;
-const LOOKUP_TIMEOUT_MS = 5_000;
+const lookupFetch = fetchWithinRetrying(2_500);
 const cache = new Map<string, { at: number; link: TrackingLink | null }>();
 const inFlight = new Map<string, Promise<TrackingLink | null>>();
 
@@ -451,7 +460,7 @@ export async function resolveTrackingLink(
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.link;
   const pending = inFlight.get(slug);
   if (pending) return pending;
-  const lookup = findTrackingLink(slug, AbortSignal.timeout(LOOKUP_TIMEOUT_MS))
+  const lookup = findTrackingLink(slug, lookupFetch)
     .then((link) => {
       cache.set(slug, { at: Date.now(), link });
       return link;
