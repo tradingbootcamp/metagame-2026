@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { reportErrorOnce } from "@/lib/error-report";
 import {
   buildDestinationUrl,
   isAllowedDestination,
@@ -32,6 +33,19 @@ export async function GET(
     }
   } catch (err) {
     console.error(`[go] lookup failed for ${slug}:`, err);
+    if (process.env.VERCEL_ENV === "production") {
+      // One key for every slug, so an outage doesn't post once per link.
+      after(() =>
+        reportErrorOnce("go-lookup", {
+          source: "Short link",
+          summary:
+            "Couldn't look up a /go link in Airtable; the visitor was sent to the homepage",
+          details: { Link: `/go/${slug}` },
+          error: err,
+          mention: false,
+        }),
+      );
+    }
   }
   if (promo) {
     const url = new URL(target);
