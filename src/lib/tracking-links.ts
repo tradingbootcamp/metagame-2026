@@ -1,5 +1,6 @@
 import { env } from "@/env";
 import { airtableConfig, airtableFetch } from "@/lib/airtable-config";
+import { tracedFetch } from "@/lib/airtable-trace";
 import { fetchWithinRetrying } from "@/lib/fetch-timeout";
 import { SPONSOR_FORM_URL, VOLUNTEER_FORM_PATH } from "@/v2/lib/links";
 
@@ -449,7 +450,7 @@ export async function loadLinkOptions(): Promise<LinkOptions> {
 // 5 req/s per base. Concurrent misses share one lookup, and one that stalls
 // twice gives up so /go can fall back to the homepage; failures aren't cached.
 const CACHE_TTL_MS = 60_000;
-const lookupFetch = fetchWithinRetrying(2_500);
+const lookupFetch = fetchWithinRetrying(2_500, tracedFetch);
 const cache = new Map<string, { at: number; link: TrackingLink | null }>();
 const inFlight = new Map<string, Promise<TrackingLink | null>>();
 
