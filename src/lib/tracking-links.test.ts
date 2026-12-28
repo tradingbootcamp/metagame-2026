@@ -106,7 +106,7 @@ describe("buildDestinationUrl", () => {
 });
 
 describe("defaultCampaign", () => {
-  it("prefers metagame-2026 when Airtable lists it", () => {
+  it("prefers metagame-2026 when offered", () => {
     expect(defaultCampaign(opts(["other", "metagame-2026"]))).toBe(
       "metagame-2026",
     );

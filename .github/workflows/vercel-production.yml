@@ -80,6 +80,13 @@ jobs:
         id: migrate
         run: pnpm db:migrate
 
+      # One-time; remove along with the script once it has run.
+      - name: Copy tracking links from Airtable
+        id: import_links
+        env:
+          AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
+        run: node scripts/import-tracking-links.mjs
+
       - name: Deploy
         id: deploy
         env:
@@ -106,5 +113,6 @@ jobs:
           DISCORD_ERROR_WEBHOOK_URL: ${{ secrets.DISCORD_ERROR_WEBHOOK_URL }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
           MIGRATE_OUTCOME: ${{ steps.migrate.outcome }}
+          IMPORT_OUTCOME: ${{ steps.import_links.outcome }}
           DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
         run: node scripts/notify-deploy-failure.mjs

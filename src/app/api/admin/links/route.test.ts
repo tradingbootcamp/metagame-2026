@@ -35,8 +35,7 @@ vi.mock("@/lib/permission-store", () => ({
     roleIds: [],
   }),
 }));
-vi.mock("@/lib/tracking-links", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/tracking-links")>()),
+vi.mock("@/lib/tracking-link-store", () => ({
   loadLinkOptions: vi.fn(),
   findTrackingLink: vi.fn(),
   createTrackingLink: vi.fn(),
@@ -49,9 +48,8 @@ import {
   findTrackingLink,
   listTrackingLinks,
   loadLinkOptions,
-  type NewTrackingLink,
-  type TrackingLink,
-} from "@/lib/tracking-links";
+} from "@/lib/tracking-link-store";
+import type { NewTrackingLink, TrackingLink } from "@/lib/tracking-links";
 
 const KEY = "mg_links";
 const flyer = {
@@ -82,7 +80,6 @@ beforeEach(() => {
     campaign: ["metagame-2025", "metagame-2026"],
     placement: [],
   });
-  vi.mocked(findTrackingLink).mockResolvedValue(null);
   vi.mocked(createTrackingLink).mockImplementation(
     async (link: NewTrackingLink) => ({
       ...link,
@@ -120,7 +117,7 @@ it("creates a /buy/ link on the default campaign under the key owner's name", as
   expect(createTrackingLink).toHaveBeenCalledWith({
     slug: "elysian",
     destination: "https://metagame.games/buy/ELYSIAN",
-    // An open field keeps a new value, which Airtable adds as a choice.
+    // An open field keeps a new value, which the form offers from then on.
     source: "flyer",
     medium: "print",
     campaign: "metagame-2026",
@@ -139,6 +136,7 @@ it("takes a campaign that's in the list, snapped to its spelling", async () => {
 });
 
 it("409s a short name that's taken, saying where it points", async () => {
+  vi.mocked(createTrackingLink).mockResolvedValue(null);
   vi.mocked(findTrackingLink).mockResolvedValue({
     slug: "elysian",
     destination: "https://metagame.games/buy/ELYSIAN",
@@ -153,7 +151,6 @@ it("409s a short name that's taken, saying where it points", async () => {
       shortUrl: "https://metagame.games/go/elysian",
     },
   });
-  expect(createTrackingLink).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -176,14 +173,14 @@ it.each([
   expect(createTrackingLink).not.toHaveBeenCalled();
 });
 
-it("reports an Airtable failure as a 502", async () => {
+it("reports a failed lookup as a 502", async () => {
   vi.mocked(loadLinkOptions).mockRejectedValue(
-    new Error("Airtable is not configured"),
+    new Error("database unreachable"),
   );
   const response = await send(flyer);
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual({
-    error: "Airtable is not configured",
+    error: "database unreachable",
   });
 });
 

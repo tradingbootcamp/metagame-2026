@@ -12,6 +12,8 @@ import {
   useCopy,
 } from "../ui";
 import Combobox from "./Combobox";
+import EditLink from "./EditLink";
+import Field from "./Field";
 import QrDownload from "./QrDownload";
 import {
   defaultCampaign,
@@ -334,48 +336,15 @@ export default function LinksTool({
 
       <Library
         links={links}
+        options={{ ...options, placement: placements }}
+        onSaved={(saved) =>
+          setLinks((prev) => prev.map((l) => (l.id === saved.id ? saved : l)))
+        }
         origin={origin}
         me={me}
         onUseTemplate={applyTemplate}
       />
     </div>
-  );
-}
-
-function Field({
-  label,
-  hint,
-  error,
-  required,
-  className = "",
-  children,
-}: {
-  label: string;
-  hint?: string;
-  error?: string | null;
-  required?: boolean;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className={`block text-sm ${className}`}>
-      <span className="mb-1 block text-ink/70">
-        {label}
-        {required && (
-          <span aria-hidden className="text-meeple">
-            {" "}
-            *
-          </span>
-        )}
-      </span>
-      {children}
-      <span
-        aria-live="polite"
-        className={`mt-1 block text-xs ${error ? "text-meeple" : "text-ink/50"}`}
-      >
-        {error ?? hint}
-      </span>
-    </label>
   );
 }
 
@@ -428,11 +397,15 @@ function Result({ url, link }: { url: string; link: TrackingLink }) {
 
 function Library({
   links,
+  options,
+  onSaved,
   origin,
   me,
   onUseTemplate,
 }: {
   links: TrackingLink[];
+  options: LinkOptions;
+  onSaved: (link: TrackingLink) => void;
   origin: string;
   me: string;
   onUseTemplate: (link: TrackingLink) => void;
@@ -506,6 +479,8 @@ function Library({
             <Row
               key={l.id}
               link={l}
+              options={options}
+              onSaved={onSaved}
               origin={origin}
               onUseTemplate={onUseTemplate}
             />
@@ -518,16 +493,21 @@ function Library({
 
 function Row({
   link,
+  options,
+  onSaved,
   origin,
   onUseTemplate,
 }: {
   link: TrackingLink;
+  options: LinkOptions;
+  onSaved: (link: TrackingLink) => void;
   origin: string;
   onUseTemplate: (link: TrackingLink) => void;
 }) {
   const url = shortUrl(origin, link.slug);
   const { status, copy } = useCopy();
   const [showQr, setShowQr] = useState(false);
+  const [editing, setEditing] = useState(false);
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
       <div className="min-w-0 flex-1 text-sm">
@@ -582,7 +562,26 @@ function Row({
         >
           Use as template
         </button>
+        <button
+          type="button"
+          onClick={() => setEditing((v) => !v)}
+          aria-expanded={editing}
+          className={smallButtonClass}
+        >
+          Edit
+        </button>
       </div>
+      {editing && (
+        <EditLink
+          link={link}
+          options={options}
+          onSaved={(saved) => {
+            onSaved(saved);
+            setEditing(false);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      )}
       {showQr && (
         <div className="basis-full">
           <QrDownload url={url} slug={link.slug} compact />

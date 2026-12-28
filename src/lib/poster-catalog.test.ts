@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
-vi.mock("@/lib/tracking-links", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/tracking-links")>()),
+vi.mock("@/lib/tracking-link-store", () => ({
   listTrackingLinks: vi.fn(),
 }));
-import { listTrackingLinks, type TrackingLink } from "@/lib/tracking-links";
+import { listTrackingLinks } from "@/lib/tracking-link-store";
+import type { TrackingLink } from "@/lib/tracking-links";
 const berkeley = {
   slug: "berkeley",
   destination: "https://metagame.games/",

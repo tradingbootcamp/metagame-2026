@@ -13,8 +13,7 @@ vi.mock("@/lib/poster-catalog", () => ({
     },
   ],
 }));
-vi.mock("@/lib/tracking-links", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/tracking-links")>()),
+vi.mock("@/lib/tracking-link-store", () => ({
   findTrackingLink: async () => ({
     slug: "berkeley",
     destination: "https://metagame.games/",

@@ -73,6 +73,7 @@ const TABLE_GROUPS: Record<string, string[]> = {
     "hat_schedule",
   ],
   Signs: ["sign_drafts"],
+  Links: ["tracking_links"],
 };
 
 // What each table is for, in one line. Reviewed alongside the columns.
@@ -116,6 +117,8 @@ const TABLE_NOTES: Record<string, string> = {
     "The rooms a grader thinks would suit the session, one row per grade and location.",
   sign_drafts:
     "Shared drafts from the sign maker at /backstage/signs, one row per sign. sign is the tool's own JSON document (text lines, layers, background); photos and fonts it uses are Vercel Blob URLs, not stored here. thumbnail is a tiny data URL for the list. Anyone with misc.signs sees and may edit every draft; created_by and updated_by are credit, not enforced.",
+  tracking_links:
+    "Short links served at /go/{slug}, one row per link, managed at /backstage/links. The redirect adds source, medium, campaign, placement and slug as utm_* params; active false still redirects, without them. The site reads these through a cache that only its own edits clear, so a change made by SQL shows on the next deploy. slug is lowercase and never edited, since it's printed on posters. created_by is a display name, not an account.",
   xero_connections:
     "The budget tool's Xero OAuth tokens: one row, id \"metagame\". The refresh token rotates on every use, so it needs a writable home; refresh_locked_at serialises concurrent refreshes, since a single-use token can't be exchanged twice. connected_by names who linked the account. The budget itself lives in the Google Sheet, not here.",
   budget_import_runs:

@@ -5,8 +5,8 @@ import {
   isAllowedDestination,
   PROMO_PARAM,
   promoCode,
-  resolveTrackingLink,
 } from "@/lib/tracking-links";
+import { findTrackingLink } from "@/lib/tracking-link-store";
 import { siteOrigin } from "@/lib/site-origin";
 
 export const runtime = "nodejs";
@@ -27,7 +27,7 @@ export async function GET(
 
   let target = origin + "/";
   try {
-    const link = await resolveTrackingLink(slug);
+    const link = await findTrackingLink(slug);
     if (link && isAllowedDestination(link.destination, origin)) {
       target = link.active ? buildDestinationUrl(link) : link.destination;
     }
@@ -39,7 +39,7 @@ export async function GET(
         reportErrorOnce("go-lookup", {
           source: "Short link",
           summary:
-            "Couldn't look up a /go link in Airtable; the visitor was sent to the homepage",
+            "Couldn't look up a /go link; the visitor was sent to the homepage",
           details: { Link: `/go/${slug}` },
           error: err,
           mention: false,

@@ -1,5 +1,5 @@
 import "server-only";
-import { listTrackingLinks } from "@/lib/tracking-links";
+import { listTrackingLinks } from "@/lib/tracking-link-store";
 import { posterChoices, type PosterChoice } from "@/lib/poster-options";
 
 let cached: { expires: number; promise: Promise<PosterChoice[]> } | undefined;

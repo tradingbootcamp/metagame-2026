@@ -16,7 +16,7 @@ const ENV_SPEC: EnvSpec[] = [
     name: "AIRTABLE_API_KEY",
     required: true,
     description:
-      "Airtable personal access token (data.records:read and write, schema.bases:read) — email signups, ticket purchases, RFPs, discount codes, tracking links. Base/table ids live in src/lib/airtable-config.ts.",
+      "Airtable personal access token (data.records:read and write, schema.bases:read) — email signups, ticket purchases, RFPs, discount codes, tracking link suggestions. Base/table ids live in src/lib/airtable-config.ts.",
   },
   {
     name: "STRIPE_SECRET_KEY",

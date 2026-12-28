@@ -254,6 +254,13 @@ function failureSummary(env) {
       };
     }
   }
+  if (env.IMPORT_OUTCOME === "failure")
+    return {
+      what: "Copying tracking links from Airtable failed, so this commit did not go live.",
+      state:
+        "Migrations are applied and no links were copied. The live site still reads links from Airtable.",
+      next: "The run's log says why; re-running the workflow is safe.",
+    };
   if (env.DEPLOY_OUTCOME === "failure")
     return {
       what: "`vercel deploy` failed, so this commit should not be live.",

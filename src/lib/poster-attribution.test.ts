@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
-vi.mock("@/lib/tracking-links", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/tracking-links")>()),
-  resolveTrackingLink: vi.fn(),
+vi.mock("@/lib/tracking-link-store", () => ({
+  findTrackingLink: vi.fn(),
 }));
 vi.mock("posthog-js", () => ({ default: { __loaded: false } }));
 import { GET } from "@/app/go/[slug]/route";
-import { resolveTrackingLink, type TrackingLink } from "./tracking-links";
+import { findTrackingLink } from "./tracking-link-store";
+import type { TrackingLink } from "./tracking-links";
 import { captureUtm, readPromo, readUtm, setPromo, withCodes } from "./utm";
 
 afterEach(() => {
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 it("carries the area through /go into last-touch attribution", async () => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://metagame.games");
-  vi.mocked(resolveTrackingLink).mockResolvedValue({
+  vi.mocked(findTrackingLink).mockResolvedValue({
     slug: "berkeley",
     destination: "https://metagame.games/",
     source: "poster",
@@ -57,7 +57,7 @@ it("carries the area through /go into last-touch attribution", async () => {
 });
 it("forwards a promo code through /go and keeps it for Standard checkout", async () => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://metagame.games");
-  vi.mocked(resolveTrackingLink).mockResolvedValue({
+  vi.mocked(findTrackingLink).mockResolvedValue({
     slug: "berkeley",
     destination: "https://metagame.games/#tickets",
     source: "poster",
@@ -115,7 +115,7 @@ it("forwards a promo code through /go and keeps it for Standard checkout", async
 });
 it("does not mistake the missing-slug homepage fallback for tracked attribution", async () => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://metagame.games");
-  vi.mocked(resolveTrackingLink).mockResolvedValue(null);
+  vi.mocked(findTrackingLink).mockResolvedValue(null);
   const response = await GET(new Request("https://metagame.games/go/missing"), {
     params: Promise.resolve({ slug: "missing" }),
   });

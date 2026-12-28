@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/poster-catalog", () => ({ loadPosterCatalog: vi.fn() }));
-vi.mock("@/lib/tracking-links", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/tracking-links")>()),
+vi.mock("@/lib/tracking-link-store", () => ({
   findTrackingLink: vi.fn(),
 }));
 vi.mock("@/lib/poster-promo", () => ({ checkPosterPromo: vi.fn() }));
@@ -10,7 +9,8 @@ vi.mock("@/lib/poster-pdf", () => ({
 }));
 import { GET } from "./route";
 import { loadPosterCatalog } from "@/lib/poster-catalog";
-import { findTrackingLink, type TrackingLink } from "@/lib/tracking-links";
+import { findTrackingLink } from "@/lib/tracking-link-store";
+import type { TrackingLink } from "@/lib/tracking-links";
 import { createPosterPdf } from "@/lib/poster-pdf";
 import { checkPosterPromo } from "@/lib/poster-promo";
 const link = {
