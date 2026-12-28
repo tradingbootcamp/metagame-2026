@@ -1,4 +1,7 @@
 {
   "git": { "deploymentEnabled": { "**": false } },
-  "crons": [{ "path": "/api/budget/xero/keepalive", "schedule": "0 9 * * 1" }]
+  "crons": [
+    { "path": "/api/budget/xero/keepalive", "schedule": "0 9 * * 1" },
+    { "path": "/api/signup/retry", "schedule": "17 * * * *" }
+  ]
 }

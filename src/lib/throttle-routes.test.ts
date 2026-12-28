@@ -21,8 +21,16 @@ vi.mock("@/lib/email", () => ({
   sendContactEmail: vi.fn(async () => true),
   sendFormBackupEmail: vi.fn(async () => true),
 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: vi.fn(),
+}));
+vi.mock("@/lib/signup-store", () => ({
+  saveSignup: vi.fn(async () => {}),
+  copySignups: vi.fn(),
+}));
 vi.mock("@/lib/airtable", () => ({
-  recordSignup: vi.fn(async () => ({ stored: true })),
+  recordSignup: vi.fn(),
   recordCrypticClue: vi.fn(async () => ({ stored: true, id: "rec1" })),
   addCrypticClueContact: vi.fn(async () => ({ stored: true })),
   recordEgg: vi.fn(async () => {}),
@@ -56,8 +64,8 @@ import {
   addCrypticClueContact,
   recordCrypticClue,
   recordEgg,
-  recordSignup,
 } from "@/lib/airtable";
+import { saveSignup } from "@/lib/signup-store";
 import { createFormRow } from "@/lib/airtable-forms";
 import { createCharge } from "@/lib/opennode";
 import { countCodeRedemptions, lookupDiscountCode } from "@/lib/discount-codes";
@@ -106,7 +114,7 @@ const cases: {
   {
     route: "signup",
     call: () => signup(send("POST", { email: "ada@x.test" })),
-    externals: [recordSignup],
+    externals: [saveSignup],
   },
   {
     route: "cryptic clue",

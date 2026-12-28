@@ -141,7 +141,7 @@ const ENV_SPEC: EnvSpec[] = [
     name: "CRON_SECRET",
     required: false,
     description:
-      "Bearer token Vercel sends to cron routes (/api/budget/xero/keepalive). Without it the cron route refuses every call.",
+      "Bearer token Vercel sends to cron routes (/api/budget/xero/keepalive, /api/signup/retry). Without it they refuse every call.",
   },
   {
     name: "COMMITTEE_EMAILS",

@@ -53,6 +53,12 @@ did) admits nobody: staff void and undo on `/backstage/tickets`
 upcoming RSVPs; a Stripe refund doesn't void anything. Check `admitting` or
 `ticketState()`, not `status` alone.
 
+### Mailing-list signups
+
+`/api/signup` saves to `signups`, answers, then copies the row to Airtable's
+Interest Intake, which stays the mailing list. `/api/signup/retry` (hourly cron)
+copies whatever Airtable didn't take and alerts if any are still waiting.
+
 ## Accounts
 
 Better Auth, built lazily by `getAuth()` in `src/lib/auth.ts` over the Drizzle

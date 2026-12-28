@@ -9,3 +9,4 @@ export * from "./megagame";
 export * from "./signs";
 export * from "./hat-tricks";
 export * from "./tracking-links";
+export * from "./signups";
