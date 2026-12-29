@@ -41,3 +41,6 @@ export const airtableFetch = fetchWithin(10_000, tracedFetch);
 
 /** For reads and upserts, which are safe to repeat when a call stalls. */
 export const airtableFetchRetrying = fetchWithinRetrying(5_000, tracedFetch);
+
+/** For work nobody is waiting on: Airtable can take over 10s to answer when it's been quiet. */
+export const airtableFetchPatient = fetchWithinRetrying(60_000, tracedFetch);
