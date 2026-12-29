@@ -5,7 +5,7 @@ const env = vi.hoisted(() => ({
 }));
 vi.mock("@/env", () => ({ env }));
 
-import { subscribe } from "./emailoctopus";
+import { subscribe, subscribeIfNew, unsubscribe } from "./emailoctopus";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -45,4 +45,37 @@ it("throws when refused, tries a stall again, and does nothing without a key", a
   env.EMAILOCTOPUS_API_KEY = undefined;
   expect(await subscribe({ email: "ada@x.test" })).toBe(false);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("adds a new contact, and leaves one it already has alone", async () => {
+  expect(await subscribeIfNew({ email: "ada@x.test", name: "Ada" })).toBe(
+    "added",
+  );
+  expect(fetchMock.mock.lastCall?.[1].method).toBe("POST");
+  expect(body()).toEqual({
+    email_address: "ada@x.test",
+    fields: { FullName: "Ada", OptInAt: "2026-12-29" },
+    tags: ["metagame-interest"],
+    status: "subscribed",
+  });
+  fetchMock
+    .mockClear()
+    .mockResolvedValueOnce(new Response("", { status: 409 }));
+  expect(await subscribeIfNew({ email: "ada@x.test" })).toBe("known");
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it("doesn't repeat an add that may have landed", async () => {
+  fetchMock.mockRejectedValue(new Error("stalled"));
+  await expect(subscribeIfNew({ email: "ada@x.test" })).rejects.toThrow();
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it("unsubscribes without touching anything else", async () => {
+  expect(await unsubscribe("ada@x.test")).toBe(true);
+  expect(fetchMock.mock.lastCall?.[1].method).toBe("PUT");
+  expect(body()).toEqual({
+    email_address: "ada@x.test",
+    status: "unsubscribed",
+  });
 });

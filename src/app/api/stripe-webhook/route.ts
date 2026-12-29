@@ -4,11 +4,10 @@ import { env } from "@/env";
 import {
   recordDiscountCode,
   recordPurchase,
-  recordSignup,
-  signupCreatedAt,
   type PurchaseRecord,
   type PurchaseStatus,
 } from "@/lib/airtable";
+import { addBuyerToMailingList } from "@/lib/buyer-mailing-list";
 import { sendTicketConfirmationEmail } from "@/lib/email";
 import { reportError, reportErrorOnce } from "@/lib/error-report";
 import { followUpTicketPurchase } from "@/lib/ticket-followup";
@@ -28,6 +27,8 @@ import { recordFamilyPack } from "@/lib/family-pack-purchase";
 
 // Signature verification needs the raw body + Node crypto — keep this off the edge.
 export const runtime = "nodejs";
+// Room for the mailing list's slow Airtable save after the response.
+export const maxDuration = 300;
 
 /** Unwrap a Stripe field that may be an id string or an expanded object. */
 function expanded<T extends object>(
@@ -342,13 +343,13 @@ export async function POST(request: Request) {
       // Soft-fail, like the email below.
       let addedToMailingList = false;
       try {
-        if (!stuckOnMirror && (await signupCreatedAt(email)) === null) {
-          await recordSignup(email, {
+        if (!stuckOnMirror)
+          addedToMailingList = await addBuyerToMailingList({
+            email,
             name: preferredName ?? full.customer_details?.name ?? undefined,
             test: !event.livemode || isTestCoupon,
+            source: "Stripe webhook",
           });
-          addedToMailingList = true;
-        }
       } catch (err) {
         console.error("[stripe-webhook] mailing-list signup failed:", err);
         await reportError({
