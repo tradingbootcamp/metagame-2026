@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   recordSignup: vi.fn(),
   reportError: vi.fn(),
   logSignup: vi.fn(),
+  subscribe: vi.fn(),
 }));
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -12,6 +13,7 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 vi.mock("@/lib/throttle", () => ({ throttled: async () => null }));
 vi.mock("@/lib/airtable", () => ({ recordSignup: mocks.recordSignup }));
+vi.mock("@/lib/emailoctopus", () => ({ subscribe: mocks.subscribe }));
 vi.mock("@/lib/error-report", () => ({ reportError: mocks.reportError }));
 
 vi.mock("@/lib/signup-log", async (importOriginal) => ({
@@ -105,3 +107,27 @@ it("logs the signup before answering, then updates that message", async () => {
     "42",
   );
 });
+
+it.each([
+  { list: true, airtable: true, icon: "✅", alerts: 0 },
+  { list: true, airtable: false, icon: "⚠️", alerts: 1, mention: false },
+  { list: false, airtable: true, icon: "⚠️", alerts: 1, mention: false },
+  { list: false, airtable: false, icon: "❌", alerts: 1, mention: true },
+])(
+  "always answers ok, and pings only if nothing took it (list $list, Airtable $airtable)",
+  async ({ list, airtable, icon, alerts, mention }) => {
+    if (list) mocks.subscribe.mockResolvedValue(true);
+    else mocks.subscribe.mockRejectedValue(new Error("no list"));
+    if (airtable) mocks.recordSignup.mockResolvedValue({ stored: true });
+    else mocks.recordSignup.mockRejectedValue(new Error("no Airtable"));
+    expect((await submit({ email: "ada@x.test", name: "Ada" })).status).toBe(
+      200,
+    );
+    expect(mocks.subscribe).toHaveBeenCalledOnce();
+    await Promise.all(mocks.tasks);
+    expect(mocks.logSignup.mock.lastCall?.[0].startsWith(icon)).toBe(true);
+    expect(mocks.reportError).toHaveBeenCalledTimes(alerts);
+    if (alerts)
+      expect(mocks.reportError.mock.calls[0][0].mention).toBe(mention);
+  },
+);

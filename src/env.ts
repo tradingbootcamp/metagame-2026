@@ -61,6 +61,12 @@ const ENV_SPEC: EnvSpec[] = [
       "Resend API key — sends sign-in codes, ticket emails and admin alerts. Without it sends no-op with a warning, and sign-in codes go to the server log.",
   },
   {
+    name: "EMAILOCTOPUS_API_KEY",
+    required: false,
+    description:
+      "EmailOctopus API key: signups go straight onto the mailing list. Set it for production only, or test signups join the real list. Without it people join through Airtable and Zapier.",
+  },
+  {
     name: "DISCORD_ERROR_WEBHOOK_URL",
     required: false,
     description:
@@ -207,6 +213,7 @@ export const env = {
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
   COMMITTEE_EMAILS: process.env.COMMITTEE_EMAILS,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
+  EMAILOCTOPUS_API_KEY: process.env.EMAILOCTOPUS_API_KEY,
   DISCORD_ERROR_WEBHOOK_URL: process.env.DISCORD_ERROR_WEBHOOK_URL,
   DISCORD_SIGNUPS_WEBHOOK_URL: process.env.DISCORD_SIGNUPS_WEBHOOK_URL,
   DISCORD_STAFF_WEBHOOK_URL: process.env.DISCORD_STAFF_WEBHOOK_URL,

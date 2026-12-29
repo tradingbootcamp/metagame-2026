@@ -7,7 +7,34 @@ export type LoggedSignup = {
   notes?: string;
 };
 
-export type SignupOutcome = { saved: boolean; ms: number };
+export type SignupOutcome = {
+  /** EmailOctopus; "off" without a key, when only Airtable matters. */
+  list: "added" | "failed" | "off";
+  airtable: "saved" | "failed";
+  /** How long Airtable took. */
+  ms: number;
+};
+
+function describeOutcome({ list, airtable, ms }: SignupOutcome) {
+  const saved = `saved to Airtable in ${(ms / 1000).toFixed(1)}s`;
+  if (airtable === "saved") {
+    if (list === "failed")
+      return {
+        icon: "⚠️",
+        line: "**EmailOctopus didn't take it.** It's in Airtable, so check that Zapier adds them",
+      };
+    return {
+      icon: "✅",
+      line:
+        list === "added"
+          ? `-# On the mailing list, ${saved}`
+          : `-# S${saved.slice(1)}`,
+    };
+  }
+  return list === "added"
+    ? { icon: "⚠️", line: "On the mailing list, but **not saved to Airtable**" }
+    : { icon: "❌", line: "**Not saved; add them by hand**" };
+}
 
 /** Typed by strangers: one line, capped, and no markdown or links of their own. */
 const plain = (text: string, max: number) =>
@@ -20,20 +47,17 @@ export function formatSignup(
   { email, name, interests, notes }: LoggedSignup,
   outcome?: SignupOutcome,
 ): string {
-  const icon = !outcome ? "⏳" : outcome.saved ? "✅" : "❌";
+  const result = outcome && describeOutcome(outcome);
   const title =
     interests.length || notes ? "Signup follow-up" : "Mailing-list signup";
   const who = [name && plain(name, 100), plain(email, 200)]
     .filter(Boolean)
     .join(" · ");
   return [
-    `${icon} **${title}:** ${who}`,
+    `${result?.icon ?? "⏳"} **${title}:** ${who}`,
     interests.length > 0 && `🔹 **Interests:** ${interests.join(", ")}`,
     notes && `🔹 **Notes:** ${plain(notes, 600)}`,
-    outcome &&
-      (outcome.saved
-        ? `-# Saved to Airtable in ${(outcome.ms / 1000).toFixed(1)}s`
-        : "**Not saved to Airtable; add them by hand**"),
+    result?.line,
   ]
     .filter(Boolean)
     .join("\n");
