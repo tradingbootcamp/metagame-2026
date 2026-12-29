@@ -31,7 +31,8 @@ site that `next build` generates from the migrations into `public/schema-erd`;
 `/backstage/schema/list` renders the same schema column-by-column from the Drizzle
 objects. Airtable stays the ops view for
 purchases and RFPs; Postgres is the source of truth for accounts, ticket
-ownership, and the schedule.
+ownership, the schedule, and `/go` tracking links. The mailing-list signup route
+still calls `recordSignup` in `src/lib/airtable.ts` alongside the list provider.
 
 Drizzle silently skips a migration whose journal `when` is older than the newest
 applied one, so regenerate after rebasing rather than renumbering; `pnpm db:check`
@@ -89,8 +90,21 @@ and say it's for the screenshots. If anything is off,
 surface the screenshots to the user for review rather than iterating on your
 own. Delete the screenshots afterwards so they don't pile up.
 
-## Issue tracking (Linear)
+## Issue tracking in Plane
 
-Work is tracked in Linear (Metagame team): attach PRs by putting `[META-###]` in the PR title or using the Linear-provided branch name, and file issues generously — including to record work already done. In the PR body only `Fixes META-###` attaches; avoid `Ref`, which blocks the on-merge status transitions. A linked PR moves the issue to In Progress on open and In Review on merge — In Review means "merged, pending human review", and nothing moves an issue to Done automatically, so never mark issues Done yourself. No Linear access? Skip all this — a clear PR description is enough.
+Website work uses the **Metagame** team (`META`) and **Website** project. With
+tracker access, read the issue, comments and linked PRs before starting. If the
+team CLI is installed, use `plane get META-123 --comments --json` with the actual
+ID. Check for existing issues and get approval before filing. Keep private issue
+details out of public PRs. Without access, use any supplied ID and describe the
+change in the PR. No tracker account is required to contribute.
 
-When mentioning PRs or issues in your output, render them as links whenever possible — PR numbers as `https://github.com/tradingbootcamp/metagame-2026/pull/<num>` and Linear issue IDs as `https://linear.app/arbormetagame/issue/META-###`.
+For tracked work, put `[META-123]` in the PR title or use a branch like
+`meta-123-short-description`. Add a plain `Fixes META-123` line in the body for
+each additional issue. A bare ID in the body has no effect. Use `Ref META-123`
+to link without moving that issue, even if the title or branch includes its ID.
+
+For same-repository PRs, opening a PR (including a draft) or requesting review
+sets **In Progress**. Merge sets **In Review** once no linked PR remains open.
+Fork PRs count only after merge. The bridge leaves Done, Canceled and Duplicate
+issues unchanged. **Never mark issues Done**. A human confirms completion.
