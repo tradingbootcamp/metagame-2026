@@ -1,8 +1,13 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { recordSignup } from "@/lib/airtable";
+import { airtableFetchPatient } from "@/lib/airtable-config";
 import { reportError } from "@/lib/error-report";
-import { isInterestValue } from "@/lib/interests";
+import { isInterestValue, type InterestValue } from "@/lib/interests";
+import { formatSignup, logSignup } from "@/lib/signup-log";
 import { throttled } from "@/lib/throttle";
+
+// Room for a slow read and a slow write, each tried twice for a minute.
+export const maxDuration = 300;
 
 export async function POST(request: Request) {
   let body: {
@@ -34,34 +39,69 @@ export async function POST(request: Request) {
   const limited = await throttled(request, "signup");
   if (limited) return limited;
 
-  try {
-    const result = await recordSignup(email.trim(), {
-      name: trimmedName || undefined,
-      interests: validInterests,
-      notes: trimmedNotes || undefined,
+  // Airtable can take longer than anyone will watch a form, so they get an
+  // answer now and a failure goes to Discord with what's needed to add them.
+  const signup = {
+    email: email.trim(),
+    name: trimmedName || undefined,
+    interests: validInterests,
+    notes: trimmedNotes || undefined,
+  };
+  // Before answering, so there's a record even if the server dies mid-save.
+  const messageId = await logSignup(formatSignup(signup));
+  after(() => storeInTurn(signup, messageId));
+  return NextResponse.json({ ok: true });
+}
+
+type Signup = {
+  email: string;
+  name?: string;
+  interests: InterestValue[];
+  notes?: string;
+};
+
+const storing = new Map<string, Promise<void>>();
+
+// One at a time per email: each write replaces the row's interests, so the
+// follow-up form could otherwise lose its answers to a slow first signup.
+function storeInTurn(signup: Signup, messageId: string | null): Promise<void> {
+  const turn = (storing.get(signup.email) ?? Promise.resolve())
+    .then(() => store(signup, messageId))
+    .finally(() => {
+      if (storing.get(signup.email) === turn) storing.delete(signup.email);
     });
-    // Not stored in prod = misconfigured env; error instead of faking success.
-    if (!result.stored && process.env.NODE_ENV === "production") {
-      console.error(
-        "[signup] Airtable not configured in production — signup not stored",
-      );
-      return NextResponse.json(
-        { error: "Signup is temporarily unavailable" },
-        { status: 503 },
-      );
+  storing.set(signup.email, turn);
+  return turn;
+}
+
+async function store(signup: Signup, messageId: string | null): Promise<void> {
+  const { email, ...fields } = signup;
+  const start = Date.now();
+  const log = (saved: boolean) =>
+    logSignup(
+      formatSignup(signup, { saved, ms: Date.now() - start }),
+      messageId,
+    );
+  try {
+    const { stored } = await recordSignup(email, fields, airtableFetchPatient);
+    if (!stored && process.env.NODE_ENV === "production") {
+      throw new Error("Airtable is not configured");
     }
-    return NextResponse.json({ ok: true, stored: result.stored });
+    if (stored) await log(true);
   } catch (err) {
     console.error("[signup] failed to store email:", err);
+    await log(false);
     await reportError({
       source: "Mailing-list signup",
-      summary: "Airtable didn't take the signup; the person saw an error",
-      details: { Email: email.trim() },
+      summary:
+        "Airtable didn't take the signup, but the person was told they're on the list. Add them by hand",
+      details: {
+        Email: email,
+        Name: fields.name,
+        Interests: fields.interests.join(", "),
+        Notes: fields.notes,
+      },
       error: err,
     });
-    return NextResponse.json(
-      { error: "Failed to save signup" },
-      { status: 500 },
-    );
   }
 }

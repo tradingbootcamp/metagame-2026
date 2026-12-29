@@ -21,6 +21,10 @@ vi.mock("@/lib/email", () => ({
   sendContactEmail: vi.fn(async () => true),
   sendFormBackupEmail: vi.fn(async () => true),
 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => task(),
+}));
 vi.mock("@/lib/airtable", () => ({
   recordSignup: vi.fn(async () => ({ stored: true })),
   recordCrypticClue: vi.fn(async () => ({ stored: true, id: "rec1" })),

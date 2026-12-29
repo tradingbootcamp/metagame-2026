@@ -49,6 +49,7 @@ type SignupFields = {
 export async function recordSignup(
   email: string,
   { name, interests = [], notes, test = false }: SignupFields = {},
+  send: typeof fetch = airtableFetchRetrying,
 ): Promise<SignupResult> {
   const { AIRTABLE_API_KEY } = env;
 
@@ -59,7 +60,12 @@ export async function recordSignup(
 
   const tableUrl = `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.signupsTableId)}`;
 
-  const existing = await existingInterests(tableUrl, email, AIRTABLE_API_KEY);
+  const existing = await existingInterests(
+    tableUrl,
+    email,
+    AIRTABLE_API_KEY,
+    send,
+  );
 
   const fields: Record<string, unknown> = {
     [airtableConfig.signupEmailField]: email,
@@ -73,7 +79,7 @@ export async function recordSignup(
   if (name) fields[NAME_FIELD] = name;
   if (notes) fields[NOTES_FIELD] = notes;
 
-  const res = await airtableFetchRetrying(tableUrl, {
+  const res = await send(tableUrl, {
     method: "PATCH",
     headers: {
       Authorization: `Bearer ${AIRTABLE_API_KEY}`,
@@ -181,13 +187,14 @@ async function existingInterests(
   tableUrl: string,
   email: string,
   apiKey: string,
+  send: typeof fetch,
 ): Promise<string[]> {
   const literal = email.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const query = new URLSearchParams({
     filterByFormula: `{${airtableConfig.signupEmailField}}='${literal}'`,
   });
   query.append("fields[]", INTEREST_FIELD);
-  const res = await airtableFetchRetrying(`${tableUrl}?${query}`, {
+  const res = await send(`${tableUrl}?${query}`, {
     headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!res.ok) {
