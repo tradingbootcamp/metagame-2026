@@ -2,10 +2,8 @@ import { type MegagameClass } from "@/lib/megagame-levels";
 import { type HostedSession } from "@/lib/schedule";
 import SectionHeading from "@/v2/components/SectionHeading";
 import SpeakerCard from "@/v2/components/SpeakerCard";
-import SpeakerCtaCard from "@/v2/components/SpeakerCtaCard";
 import { SECTION } from "@/v2/components/styles";
 import { SPEAKERS, type Speaker } from "@/v2/data/speakers";
-import { RFP_FORM_URL } from "@/v2/lib/links";
 
 const CARD =
   "w-[calc(33.333%-0.3334rem)] sm:w-[calc(33.333%-0.8334rem)] lg:w-[calc(20%-1rem)]";
@@ -38,9 +36,6 @@ export default function SpeakersSection({
               />
             </div>
           ))}
-          <div className={CARD}>
-            <SpeakerCtaCard href={RFP_FORM_URL} />
-          </div>
         </div>
         <p className="mt-8 text-center text-base text-ink/70">
           And many more&hellip;

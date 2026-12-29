@@ -19,10 +19,9 @@ const FIELDS: {
   { key: "rotate", label: "Rotate", min: -45, max: 45, hint: "degrees" },
 ];
 
-// The "You?" card as the site renders it, with the edited hat on top of
-// whichever other hats are checked. Placement comes from HatPile, the same
-// component SpeakerCtaCard uses, so nothing here is approximated. Where a hat
-// sits is set at /dev/hats/stack; this only sizes and tilts it.
+// A "You?" silhouette with the edited hat on top of whichever other hats are
+// checked, placed by HatPile. Where a hat sits is set at /dev/hats/stack; this
+// only sizes and tilts it.
 export default function PlacementPreview({
   hat,
   others,
