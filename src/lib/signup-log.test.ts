@@ -57,12 +57,18 @@ it("shows where the signup has got to", () => {
   expect(formatSignup(ada)).toBe(
     "⏳ **Mailing-list signup:** Ada · ada@x.test",
   );
-  expect(formatSignup(ada, { saved: true, ms: 14_230 })).toBe(
-    "✅ **Mailing-list signup:** Ada · ada@x.test\n-# Saved to Airtable in 14.2s",
+  const outcome = (
+    list: "added" | "failed" | "off",
+    airtable: "saved" | "failed",
+  ) => formatSignup(ada, { list, airtable, ms: 14_230 }).replace("\n", " ");
+  expect(outcome("added", "saved")).toBe(
+    "✅ **Mailing-list signup:** Ada · ada@x.test -# On the mailing list, saved to Airtable in 14.2s",
   );
-  expect(formatSignup(ada, { saved: false, ms: 9 })).toContain(
-    "add them by hand",
-  );
+  expect(outcome("off", "saved")).toContain("-# Saved to Airtable in 14.2s");
+  expect(outcome("failed", "saved")).toMatch(/^⚠️.*Zapier/);
+  expect(outcome("added", "failed")).toMatch(/^⚠️.*not saved to Airtable/);
+  expect(outcome("failed", "failed")).toMatch(/^❌.*by hand/);
+  expect(outcome("off", "failed")).toMatch(/^❌.*by hand/);
 });
 
 it("keeps what people typed to one plain, short line", () => {

@@ -1,9 +1,10 @@
 import { after, NextResponse } from "next/server";
 import { recordSignup } from "@/lib/airtable";
 import { airtableFetchPatient } from "@/lib/airtable-config";
+import { subscribe } from "@/lib/emailoctopus";
 import { reportError } from "@/lib/error-report";
 import { isInterestValue, type InterestValue } from "@/lib/interests";
-import { formatSignup, logSignup } from "@/lib/signup-log";
+import { formatSignup, logSignup, type SignupOutcome } from "@/lib/signup-log";
 import { throttled } from "@/lib/throttle";
 
 // Room for a slow read and a slow write, each tried twice for a minute.
@@ -48,8 +49,11 @@ export async function POST(request: Request) {
     notes: trimmedNotes || undefined,
   };
   // Before answering, so there's a record even if the server dies mid-save.
-  const messageId = await logSignup(formatSignup(signup));
-  after(() => storeInTurn(signup, messageId));
+  const [messageId, list] = await Promise.all([
+    logSignup(formatSignup(signup)),
+    joinList(signup),
+  ]);
+  after(() => storeInTurn(signup, messageId, list));
   return NextResponse.json({ ok: true });
 }
 
@@ -60,13 +64,30 @@ type Signup = {
   notes?: string;
 };
 
+type ListResult = { list: SignupOutcome["list"]; error?: unknown };
+
+// A failure isn't shown to the person: the Airtable row still gets them on the
+// list through Zapier.
+async function joinList(signup: Signup): Promise<ListResult> {
+  try {
+    return { list: (await subscribe(signup)) ? "added" : "off" };
+  } catch (error) {
+    console.error("[signup] EmailOctopus failed:", error);
+    return { list: "failed", error };
+  }
+}
+
 const storing = new Map<string, Promise<void>>();
 
 // One at a time per email: each write replaces the row's interests, so the
 // follow-up form could otherwise lose its answers to a slow first signup.
-function storeInTurn(signup: Signup, messageId: string | null): Promise<void> {
+function storeInTurn(
+  signup: Signup,
+  messageId: string | null,
+  joined: ListResult,
+): Promise<void> {
   const turn = (storing.get(signup.email) ?? Promise.resolve())
-    .then(() => store(signup, messageId))
+    .then(() => store(signup, messageId, joined))
     .finally(() => {
       if (storing.get(signup.email) === turn) storing.delete(signup.email);
     });
@@ -74,34 +95,46 @@ function storeInTurn(signup: Signup, messageId: string | null): Promise<void> {
   return turn;
 }
 
-async function store(signup: Signup, messageId: string | null): Promise<void> {
+async function store(
+  signup: Signup,
+  messageId: string | null,
+  { list, error: listError }: ListResult,
+): Promise<void> {
   const { email, ...fields } = signup;
   const start = Date.now();
-  const log = (saved: boolean) =>
-    logSignup(
-      formatSignup(signup, { saved, ms: Date.now() - start }),
-      messageId,
-    );
+  let airtableError: unknown;
   try {
     const { stored } = await recordSignup(email, fields, airtableFetchPatient);
-    if (!stored && process.env.NODE_ENV === "production") {
+    if (!stored) {
+      if (process.env.NODE_ENV !== "production") return;
       throw new Error("Airtable is not configured");
     }
-    if (stored) await log(true);
   } catch (err) {
     console.error("[signup] failed to store email:", err);
-    await log(false);
-    await reportError({
-      source: "Mailing-list signup",
-      summary:
-        "Airtable didn't take the signup, but the person was told they're on the list. Add them by hand",
-      details: {
-        Email: email,
-        Name: fields.name,
-        Interests: fields.interests.join(", "),
-        Notes: fields.notes,
-      },
-      error: err,
-    });
+    airtableError = err;
   }
+  const airtable = airtableError ? "failed" : "saved";
+  await logSignup(
+    formatSignup(signup, { list, airtable, ms: Date.now() - start }),
+    messageId,
+  );
+  if (!airtableError && !listError) return;
+
+  const lost = airtableError && list !== "added";
+  await reportError({
+    source: "Mailing-list signup",
+    summary: lost
+      ? "The signup wasn't saved, but the person was told they're on the list. Add them by hand"
+      : airtableError
+        ? "They're on the mailing list, but Airtable didn't take the signup"
+        : "EmailOctopus didn't take the signup. It's in Airtable, so check that Zapier adds them",
+    details: {
+      Email: email,
+      Name: fields.name,
+      Interests: fields.interests.join(", "),
+      Notes: fields.notes,
+    },
+    error: airtableError ?? listError,
+    mention: Boolean(lost),
+  });
 }
