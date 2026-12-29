@@ -3,6 +3,7 @@ import { recordSignup } from "@/lib/airtable";
 import { airtableFetchPatient } from "@/lib/airtable-config";
 import { reportError } from "@/lib/error-report";
 import { isInterestValue, type InterestValue } from "@/lib/interests";
+import { formatSignup, logSignup } from "@/lib/signup-log";
 import { throttled } from "@/lib/throttle";
 
 // Room for a slow read and a slow write, each tried twice for a minute.
@@ -46,7 +47,9 @@ export async function POST(request: Request) {
     interests: validInterests,
     notes: trimmedNotes || undefined,
   };
-  after(() => storeInTurn(signup));
+  // Before answering, so there's a record even if the server dies mid-save.
+  const messageId = await logSignup(formatSignup(signup));
+  after(() => storeInTurn(signup, messageId));
   return NextResponse.json({ ok: true });
 }
 
@@ -61,9 +64,9 @@ const storing = new Map<string, Promise<void>>();
 
 // One at a time per email: each write replaces the row's interests, so the
 // follow-up form could otherwise lose its answers to a slow first signup.
-function storeInTurn(signup: Signup): Promise<void> {
+function storeInTurn(signup: Signup, messageId: string | null): Promise<void> {
   const turn = (storing.get(signup.email) ?? Promise.resolve())
-    .then(() => store(signup))
+    .then(() => store(signup, messageId))
     .finally(() => {
       if (storing.get(signup.email) === turn) storing.delete(signup.email);
     });
@@ -71,14 +74,23 @@ function storeInTurn(signup: Signup): Promise<void> {
   return turn;
 }
 
-async function store({ email, ...fields }: Signup): Promise<void> {
+async function store(signup: Signup, messageId: string | null): Promise<void> {
+  const { email, ...fields } = signup;
+  const start = Date.now();
+  const log = (saved: boolean) =>
+    logSignup(
+      formatSignup(signup, { saved, ms: Date.now() - start }),
+      messageId,
+    );
   try {
     const { stored } = await recordSignup(email, fields, airtableFetchPatient);
     if (!stored && process.env.NODE_ENV === "production") {
       throw new Error("Airtable is not configured");
     }
+    if (stored) await log(true);
   } catch (err) {
     console.error("[signup] failed to store email:", err);
+    await log(false);
     await reportError({
       source: "Mailing-list signup",
       summary:

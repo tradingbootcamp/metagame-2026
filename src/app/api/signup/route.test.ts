@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   tasks: [] as Promise<void>[],
   recordSignup: vi.fn(),
   reportError: vi.fn(),
+  logSignup: vi.fn(),
 }));
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -12,6 +13,11 @@ vi.mock("next/server", async (importOriginal) => ({
 vi.mock("@/lib/throttle", () => ({ throttled: async () => null }));
 vi.mock("@/lib/airtable", () => ({ recordSignup: mocks.recordSignup }));
 vi.mock("@/lib/error-report", () => ({ reportError: mocks.reportError }));
+
+vi.mock("@/lib/signup-log", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/signup-log")>()),
+  logSignup: mocks.logSignup,
+}));
 
 import { airtableFetchPatient } from "@/lib/airtable-config";
 import { POST } from "./route";
@@ -76,4 +82,26 @@ it("reports everything needed to add the person when Airtable never answers", as
 it("refuses a bad email", async () => {
   expect((await submit({ email: "nope" })).status).toBe(400);
   expect(mocks.tasks).toHaveLength(0);
+});
+
+it("logs the signup before answering, then updates that message", async () => {
+  mocks.logSignup.mockResolvedValue("42");
+  mocks.recordSignup.mockResolvedValueOnce({ stored: true });
+  await submit({ email: "ada@x.test" });
+  expect(mocks.logSignup.mock.calls[0]).toEqual([
+    "⏳ **Mailing-list signup:** ada@x.test",
+  ]);
+  await Promise.all(mocks.tasks);
+  expect(mocks.logSignup).toHaveBeenLastCalledWith(
+    expect.stringMatching(/^✅/),
+    "42",
+  );
+
+  mocks.recordSignup.mockRejectedValueOnce(new Error("timed out"));
+  await submit({ email: "bob@x.test" });
+  await Promise.all(mocks.tasks);
+  expect(mocks.logSignup).toHaveBeenLastCalledWith(
+    expect.stringMatching(/^❌/),
+    "42",
+  );
 });

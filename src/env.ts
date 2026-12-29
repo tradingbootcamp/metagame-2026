@@ -67,6 +67,12 @@ const ENV_SPEC: EnvSpec[] = [
       "Discord webhook for the website-errors channel: failed form submissions, purchases and emails post there (see src/lib/error-report.ts). Without it those reports fall back to the admin email.",
   },
   {
+    name: "DISCORD_SIGNUPS_WEBHOOK_URL",
+    required: false,
+    description:
+      "Discord webhook for the staff-only signups channel: each mailing-list signup posts there and is updated once Airtable has it. Set it for production only. Without it signups aren't logged.",
+  },
+  {
     name: "DISCORD_STAFF_WEBHOOK_URL",
     required: false,
     description:
@@ -202,6 +208,7 @@ export const env = {
   COMMITTEE_EMAILS: process.env.COMMITTEE_EMAILS,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
   DISCORD_ERROR_WEBHOOK_URL: process.env.DISCORD_ERROR_WEBHOOK_URL,
+  DISCORD_SIGNUPS_WEBHOOK_URL: process.env.DISCORD_SIGNUPS_WEBHOOK_URL,
   DISCORD_STAFF_WEBHOOK_URL: process.env.DISCORD_STAFF_WEBHOOK_URL,
   XERO_CLIENT_ID: process.env.XERO_CLIENT_ID,
   XERO_CLIENT_SECRET: process.env.XERO_CLIENT_SECRET,
