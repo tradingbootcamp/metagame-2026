@@ -31,6 +31,7 @@ type SignupFields = {
   interests?: InterestValue[];
   notes?: string;
   test?: boolean; // force the Test box, e.g. a sandbox purchase hitting prod
+  rejoin?: boolean; // they asked to join, so clear an earlier Unsubscribe
 };
 
 /**
@@ -48,7 +49,7 @@ type SignupFields = {
  */
 export async function recordSignup(
   email: string,
-  { name, interests = [], notes, test = false }: SignupFields = {},
+  { name, interests = [], notes, test = false, rejoin }: SignupFields = {},
   send: typeof fetch = airtableFetchRetrying,
 ): Promise<SignupResult> {
   const { AIRTABLE_API_KEY } = env;
@@ -78,6 +79,7 @@ export async function recordSignup(
   };
   if (name) fields[NAME_FIELD] = name;
   if (notes) fields[NOTES_FIELD] = notes;
+  if (rejoin) fields[UNSUBSCRIBE_FIELD] = false;
 
   const res = await send(tableUrl, {
     method: "PATCH",

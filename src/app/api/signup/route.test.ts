@@ -62,7 +62,12 @@ it("answers while Airtable is still thinking, and waits its turn per email", asy
   await Promise.all(mocks.tasks);
   expect(mocks.recordSignup).toHaveBeenLastCalledWith(
     "ada@x.test",
-    { name: undefined, interests: ["speaking"], notes: undefined },
+    {
+      name: undefined,
+      interests: ["speaking"],
+      notes: undefined,
+      rejoin: true,
+    },
     airtableFetchPatient,
   );
   expect(mocks.reportError).not.toHaveBeenCalled();

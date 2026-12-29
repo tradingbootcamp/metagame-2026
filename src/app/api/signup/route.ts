@@ -104,7 +104,11 @@ async function store(
   const start = Date.now();
   let airtableError: unknown;
   try {
-    const { stored } = await recordSignup(email, fields, airtableFetchPatient);
+    const { stored } = await recordSignup(
+      email,
+      { ...fields, rejoin: true },
+      airtableFetchPatient,
+    );
     if (!stored) {
       if (process.env.NODE_ENV !== "production") return;
       throw new Error("Airtable is not configured");
