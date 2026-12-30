@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import {
   markPurchaseFailedIfExists,
   recordPurchase,
-  recordSignup,
-  signupCreatedAt,
   type PurchaseRecord,
   type PurchaseStatus,
 } from "@/lib/airtable";
@@ -21,12 +19,15 @@ import {
 import { getDayPass } from "@/lib/tickets";
 import { mailingListOptOutUrl } from "@/lib/purchase-buyer";
 import { pickUtm } from "@/lib/utm";
+import { addBuyerToMailingList } from "@/lib/buyer-mailing-list";
 import { sendTicketConfirmationEmail } from "@/lib/email";
 import { reportError, reportErrorOnce } from "@/lib/error-report";
 import { followUpTicketPurchase } from "@/lib/ticket-followup";
 
 // HMAC verification + the OpenNode key need Node crypto — keep this off the edge.
 export const runtime = "nodejs";
+// Room for the mailing list's slow Airtable save after the response.
+export const maxDuration = 300;
 
 // NEXT_PUBLIC_ because deploys go out prebuilt (see src/lib/tickets.ts).
 const isProduction = () =>
@@ -225,13 +226,13 @@ export async function POST(request: Request) {
     // Soft-fail, like the email below.
     let addedToMailingList = false;
     try {
-      if (!stuckOnMirror && (await signupCreatedAt(email)) === null) {
-        await recordSignup(email, {
+      if (!stuckOnMirror)
+        addedToMailingList = await addBuyerToMailingList({
+          email,
           name: meta.name ? String(meta.name) : undefined,
           test: meta.test === true || meta.test === "true",
+          source: "OpenNode webhook",
         });
-        addedToMailingList = true;
-      }
     } catch (err) {
       console.error("[opennode-webhook] mailing-list signup failed:", err);
       await reportError({

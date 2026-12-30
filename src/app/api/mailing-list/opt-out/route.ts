@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { reportError } from "@/lib/error-report";
 import { unsubscribeSignup } from "@/lib/airtable";
+import { unsubscribe } from "@/lib/emailoctopus";
 import { purchaseBuyer, type PurchaseRef } from "@/lib/purchase-buyer";
 
 export const runtime = "nodejs";
@@ -34,7 +35,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await unsubscribeSignup(buyer.email, { test: buyer.test });
+    // Both directly: an opt-out can beat the purchase webhook, which adds
+    // anyone EmailOctopus hasn't seen.
+    const [result] = await Promise.all([
+      unsubscribeSignup(buyer.email, { test: buyer.test }),
+      buyer.test ? false : unsubscribe(buyer.email),
+    ]);
     if (!result.stored && process.env.NODE_ENV === "production") {
       console.error(
         "[opt-out] Airtable not configured in production — opt-out not stored",
@@ -49,7 +55,7 @@ export async function POST(request: Request) {
     console.error("[opt-out] failed to store opt-out:", err);
     await reportError({
       source: "Mailing-list opt-out",
-      summary: "Airtable didn't take the opt-out; the person saw an error",
+      summary: "The opt-out wasn't fully saved; the person saw an error",
       details: {
         Session: String(sessionId ?? ""),
         Charge: String(chargeId ?? ""),

@@ -6,8 +6,7 @@ const mocks = vi.hoisted(() => ({
   getCharge: vi.fn(),
   recordPurchase: vi.fn(),
   markPurchaseFailedIfExists: vi.fn(),
-  recordSignup: vi.fn(),
-  signupCreatedAt: vi.fn(),
+  addBuyerToMailingList: vi.fn(),
   recordTicket: vi.fn(),
   markTicketFailed: vi.fn(),
   capturePurchase: vi.fn(),
@@ -24,8 +23,9 @@ vi.mock("@/lib/opennode", async (importOriginal) => ({
 vi.mock("@/lib/airtable", () => ({
   recordPurchase: mocks.recordPurchase,
   markPurchaseFailedIfExists: mocks.markPurchaseFailedIfExists,
-  recordSignup: mocks.recordSignup,
-  signupCreatedAt: mocks.signupCreatedAt,
+}));
+vi.mock("@/lib/buyer-mailing-list", () => ({
+  addBuyerToMailingList: mocks.addBuyerToMailingList,
 }));
 vi.mock("@/lib/ticket-store", () => ({
   recordTicket: mocks.recordTicket,
@@ -98,7 +98,7 @@ describe("opennode webhook", () => {
       ...p,
       ticketCode: "CODE01",
     }));
-    mocks.signupCreatedAt.mockResolvedValue(new Date());
+    mocks.addBuyerToMailingList.mockResolvedValue(false);
     mocks.sendTicketConfirmationEmail.mockResolvedValue({ sent: true });
     charge("paid");
   });
@@ -247,7 +247,7 @@ describe("opennode webhook", () => {
       expect((await signed()).status).toBe(500);
       expect(emailed().idempotencyKey).toBe(`ticket/${ID}`);
       expect(mocks.followUpTicketPurchase).not.toHaveBeenCalled();
-      expect(mocks.signupCreatedAt).not.toHaveBeenCalled();
+      expect(mocks.addBuyerToMailingList).not.toHaveBeenCalled();
       expect(mocks.reportError).not.toHaveBeenCalled();
     });
 

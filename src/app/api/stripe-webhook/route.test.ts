@@ -9,8 +9,7 @@ const mocks = vi.hoisted(() => ({
   getStripe: vi.fn(),
   recordPurchase: vi.fn(),
   recordDiscountCode: vi.fn(),
-  recordSignup: vi.fn(),
-  signupCreatedAt: vi.fn(),
+  addBuyerToMailingList: vi.fn(),
   recordTicket: vi.fn(),
   capturePurchase: vi.fn(),
   sendTicketConfirmationEmail: vi.fn(),
@@ -25,8 +24,9 @@ vi.mock("@/lib/stripe", () => ({ getStripe: mocks.getStripe }));
 vi.mock("@/lib/airtable", () => ({
   recordPurchase: mocks.recordPurchase,
   recordDiscountCode: mocks.recordDiscountCode,
-  recordSignup: mocks.recordSignup,
-  signupCreatedAt: mocks.signupCreatedAt,
+}));
+vi.mock("@/lib/buyer-mailing-list", () => ({
+  addBuyerToMailingList: mocks.addBuyerToMailingList,
 }));
 vi.mock("@/lib/ticket-store", () => ({ recordTicket: mocks.recordTicket }));
 vi.mock("@/lib/posthog-server", () => ({
@@ -102,7 +102,7 @@ describe("stripe webhook", () => {
       ...p,
       ticketCode: "CODE01",
     }));
-    mocks.signupCreatedAt.mockResolvedValue(new Date());
+    mocks.addBuyerToMailingList.mockResolvedValue(false);
     mocks.sendTicketConfirmationEmail.mockResolvedValue({ sent: true });
     current();
   });
@@ -254,7 +254,7 @@ describe("stripe webhook", () => {
       expect((await delivery()).status).toBe(500);
       expect(emailed().idempotencyKey).toBe("ticket/pi_1");
       expect(mocks.followUpTicketPurchase).not.toHaveBeenCalled();
-      expect(mocks.signupCreatedAt).not.toHaveBeenCalled();
+      expect(mocks.addBuyerToMailingList).not.toHaveBeenCalled();
       expect(mocks.reportError).not.toHaveBeenCalled();
     });
 
@@ -304,9 +304,9 @@ describe("stripe webhook", () => {
     });
 
     it("adds a new buyer to the mailing list with an opt-out link", async () => {
-      mocks.signupCreatedAt.mockResolvedValue(null);
+      mocks.addBuyerToMailingList.mockResolvedValue(true);
       await delivery();
-      expect(mocks.recordSignup).toHaveBeenCalledTimes(1);
+      expect(mocks.addBuyerToMailingList).toHaveBeenCalledTimes(1);
       expect(emailed().mailingListOptOutUrl).toContain("session_id=cs_1");
     });
 
